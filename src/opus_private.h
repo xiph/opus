@@ -223,8 +223,6 @@ opus_int32 opus_repacketizer_out_range_impl(OpusRepacketizer *rp, int begin, int
       unsigned char *data, opus_int32 maxlen, int self_delimited, int pad,
       const opus_extension_data *extensions, opus_int32 nb_extensions);
 
-int pad_frame(unsigned char *data, opus_int32 len, opus_int32 new_len);
-
 int opus_multistream_encode_native
 (
   struct OpusMSEncoder *st,
