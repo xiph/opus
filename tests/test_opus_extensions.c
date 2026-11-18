@@ -588,6 +588,94 @@ void test_extensions_repeating(void)
    }
 }
 
+void test_extensions_generate_from_iterators(void)
+{
+   static const opus_extension_data ext[] = {
+      {3, 0, (const unsigned char *)"a", 1},
+      {3, 1, (const unsigned char *)NULL, 0},
+      {32, 2, (const unsigned char *)"DRED", 4},
+      {32, 3, (const unsigned char *)"DRED2", 5}
+   };
+   opus_ext_iterator_range iters[2];
+   int len, len2;
+   int of0, of1;
+   int if0, if1;
+   unsigned char packet[64];
+   unsigned char packet2[64];
+   len = opus_packet_extensions_generate(packet, sizeof(packet),
+    ext, 4, 4, 0);
+   expect_true(len >= 0, "expected extension encoding to succeed");
+   /* Check that encoding ranges whose output frames overlap fails. */
+   opus_extension_iterator_init(&iters[0].iter, packet, len, 4);
+   opus_extension_iterator_set_frame_max(&iters[0].iter, 3);
+   iters[0].frame_min = 0;
+   iters[0].frame_offs = 0;
+   opus_extension_iterator_init(&iters[1].iter, packet, len, 4);
+   iters[1].frame_min = 2;
+   iters[1].frame_offs = 0;
+   len2 = opus_packet_extensions_generate_from_iterators(packet2,
+    sizeof(packet2), NULL, 0, iters, 2, 4, 0);
+   expect_true(len2 == OPUS_BAD_ARG,
+    "expected generation to fail for overlapping output frame ranges");
+   iters[1].frame_min = 3;
+   iters[1].frame_offs = -1;
+   len2 = opus_packet_extensions_generate_from_iterators(packet2,
+    sizeof(packet2), NULL, 0, iters, 2, 4, 0);
+   expect_true(len2 == OPUS_BAD_ARG,
+    "expected generation to fail for overlapping output frame ranges");
+   /* Check that non-overlapping ranges succeed. */
+   iters[1].frame_offs = 0;
+   len2 = opus_packet_extensions_generate_from_iterators(packet2,
+    sizeof(packet2), NULL, 0, iters, 2, 4, 0);
+   expect_true(len == len2, "expected generated extensions length to match");
+   expect_true(memcmp(packet, packet2, len2) == 0,
+    "expected generated extensions content to match");
+   /* Check that we can select any two frames of the input in any order into
+       any two frames of the output (in order). */
+   for (of0=0; of0<4; of0++) {
+      for (of1=of0+1; of1<4; of1++) {
+         for (if0=0; if0<4; if0++) {
+            for (if1=0; if1<4; if1++) {
+               opus_extension_data ext_out[2];
+               opus_int32 nb_frame_exts[4];
+               opus_int32 nb_ext_out;
+               opus_int32 result;
+               opus_extension_iterator_init(&iters[0].iter, packet, len, 4);
+               opus_extension_iterator_set_frame_max(&iters[0].iter, if0 + 1);
+               iters[0].frame_min = if0;
+               iters[0].frame_offs = of0 - if0;
+               opus_extension_iterator_init(&iters[1].iter,
+                packet, len, 4);
+               opus_extension_iterator_set_frame_max(&iters[1].iter, if1 + 1);
+               iters[1].frame_min = if1;
+               iters[1].frame_offs = of1 - if1;
+               len2 = opus_packet_extensions_generate_from_iterators(
+                packet2, sizeof(packet2), NULL, 0, iters, 2, 4, 0);
+               expect_true(len2 >= 0,
+                "expected extension encoding to succeed");
+               result = opus_packet_extensions_count_ext(packet2, len2,
+                nb_frame_exts, 4);
+               expect_true(result == 2, "expected two extensions");
+               nb_ext_out = 2;
+               result = opus_packet_extensions_parse_ext(packet2, len2,
+                ext_out, &nb_ext_out, nb_frame_exts, 4);
+               expect_true(result == OPUS_OK,
+                "expected extension parsing to succeed");
+               expect_true(nb_ext_out == 2, "expected two extensions");
+               expect_true(ext_out[0].frame == of0,
+                "expected first output frame to match");
+               ext_out[0].frame = if0;
+               check_ext_data(ext + if0, ext_out + 0, 1);
+               expect_true(ext_out[1].frame == of1,
+                "expected second output frame to match");
+               ext_out[1].frame = if1;
+               check_ext_data(ext + if1, ext_out + 1, 1);
+            }
+         }
+      }
+   }
+}
+
 #define NB_RANDOM_EXTENSIONS 100000000
 #define MAX_EXTENSION_SIZE 200
 /* The worst case is a 48-frame packet filled entirely with 0-byte short
@@ -630,24 +718,97 @@ void test_random_extensions_parse(void)
       /* If parsing succeeds, check to see if we can round-trip these
           extensions. */
       if (result == OPUS_OK) {
+         opus_ext_iterator_range iter;
          opus_extension_data ext_out2[MAX_NB_EXTENSIONS];
          unsigned char payload2[MAX_EXTENSION_SIZE+1];
+         unsigned char payload3[(MAX_EXTENSION_SIZE+1)*48];
          opus_int32 nb_frame_exts[48];
          opus_int32 nb_ext_out;
-         len = opus_packet_extensions_generate(payload2, sizeof(payload2),
+         int len2;
+         int len3;
+         len2 = opus_packet_extensions_generate(payload2, sizeof(payload2),
           ext_out, nb_ext, nb_frames, 0);
-         expect_true(len >= 0, "expected extension generation to succeed");
-         result = opus_packet_extensions_count_ext(payload2, len,
+         expect_true(len2 >= 0, "expected extension generation to succeed");
+         result = opus_packet_extensions_count_ext(payload2, len2,
           nb_frame_exts, nb_frames);
          expect_true(result == nb_ext, "expected extension count to match");
          nb_ext_out = MAX_NB_EXTENSIONS;
-         result = opus_packet_extensions_parse_ext(payload2, len, ext_out2,
+         result = opus_packet_extensions_parse_ext(payload2, len2, ext_out2,
           &nb_ext_out, nb_frame_exts, nb_frames);
          expect_true(result == OPUS_OK,
           "expected extension parsing to succeed");
          expect_true(nb_ext == nb_ext_out,
           "expected extension count to match");
          check_ext_data(ext_out, ext_out2, nb_ext);
+         /* Now do it via iterator. */
+         opus_extension_iterator_init(&iter.iter, payload, len, nb_frames);
+         iter.frame_min = 0;
+         iter.frame_offs = 0;
+         len3 = opus_packet_extensions_generate_from_iterators(payload3,
+          sizeof(payload3), NULL, 0, &iter, 1, nb_frames, 0);
+         expect_true(len2 == len3,
+          "expected generated extensions length to match");
+         expect_true(memcmp(payload2, payload3, len3) == 0,
+          "expected generated extensions content to match");
+         /* Also verify [fmin, fmax) subrange filtering in the
+             opus_ext_iterator_range. */
+         {
+            opus_extension_data ext_out3[MAX_NB_EXTENSIONS];
+            opus_int32 nb_frame_exts3[48];
+            opus_int32 nb_ext_out3;
+            int nb_frames3;
+            /* Currently opus_packet_extensions_generate_from_iterators()
+                rejects iterators with an empty subrange, so don't generate
+                one. */
+            int fmin = fast_rand() % nb_frames;
+            int fmax = fmin + 1 + (fast_rand() % (nb_frames - fmin));
+            int e;
+            int f;
+            opus_int32 nb_ext_sum;
+            opus_int32 nb_ext_pre_sum;
+            opus_extension_iterator_init(&iter.iter, payload, len, nb_frames);
+            opus_extension_iterator_set_frame_max(&iter.iter, fmax);
+            iter.frame_min = fmin;
+            iter.frame_offs = -fmin + (fast_rand() % (48 - fmax + fmin + 1));
+            nb_frames3 = fmax + iter.frame_offs
+             + (fast_rand() % (48 - fmax - iter.frame_offs + 1));
+            len3 = opus_packet_extensions_generate_from_iterators(payload3,
+             sizeof(payload3), NULL, 0, &iter, 1, nb_frames3, 0);
+            expect_true(len3 >= 0,
+             "expected extension generation to succeed");
+            result = opus_packet_extensions_count_ext(payload3, len3,
+             nb_frame_exts3, nb_frames3);
+            nb_ext_sum = 0;
+            for (f = fmin; f < fmax; f++) nb_ext_sum += nb_frame_exts[f];
+            expect_true(result == nb_ext_sum,
+             "expected extension count to match");
+            for (f = 0; f < fmin + iter.frame_offs; f++) {
+               expect_true(nb_frame_exts3[f] == 0,
+                "expected no extensions before subrange");
+            }
+            for (; f < fmax + iter.frame_offs; f++) {
+               expect_true(nb_frame_exts3[f]
+                == nb_frame_exts[f - iter.frame_offs],
+                "expected extension count to match inside subrange");
+            }
+            for (; f < nb_frames3; f++) {
+               expect_true(nb_frame_exts3[f] == 0,
+                "expected no extensions after subrange");
+            }
+            nb_ext_out3 = MAX_NB_EXTENSIONS;
+            result = opus_packet_extensions_parse_ext(payload3, len3, ext_out3,
+             &nb_ext_out3, nb_frame_exts3, nb_frames3);
+            expect_true(result == OPUS_OK,
+             "expected extension parsing to succeed");
+            expect_true(nb_ext_sum == nb_ext_out3,
+             "expected extension count to match");
+            for (e = 0; e < nb_ext_out3; e++) {
+               ext_out3[e].frame -= iter.frame_offs;
+            }
+            nb_ext_pre_sum = 0;
+            for (f = 0; f < fmin; f++) nb_ext_pre_sum += nb_frame_exts[f];
+            check_ext_data(ext_out2 + nb_ext_pre_sum, ext_out3, nb_ext_out3);
+         }
       }
    }
 }
@@ -828,6 +989,47 @@ void test_repacketizer_out_range_slice(void)
     && opus_packet_parse_impl(sub_pkt, out_len, 0, NULL, NULL, sz, NULL, NULL,
     &pad_ptr, &pad_len) == 1 && pad_len == 0,
     "expected unpadded Code 0 packet when sliced range has no extensions");
+
+   /* Subrange [2, 4) of a 5-frame packet whose frame-0 RTE contains 0x01
+      padding, a 0-increment separator, 0-byte shorts, an L=0 long extension,
+      and a trailing 1-byte short extension. */
+   {
+      static const unsigned char f0_pad_sep_rte[] = {
+         0x01, 0x03, 0x00, 0x06, (32<<1)|1, 2, 'a', 'b', 0x09, 'X', 0x08, 0x04,
+         2, 'c', 'd', 'Y',
+         2, 'e', 'f', 'Z',
+         2, 'g', 'h', 'W',
+         'q', 'r', 's', 'V'
+      };
+      static const opus_extension_data f0_pad_sep_rte_exts[] = {
+         {3, 0, NULL, 0},
+         {32, 0, (const unsigned char *)"ef", 2},
+         {4, 0, (const unsigned char *)"Z", 1},
+         {4, 0, NULL, 0},
+         {3, 1, NULL, 0},
+         {32, 1, (const unsigned char *)"gh", 2},
+         {4, 1, (const unsigned char *)"W", 1},
+         {4, 1, NULL, 0}
+      };
+      opus_int32 nb_frame_exts[48], nb_parsed = 16;
+      opus_extension_data parsed[16];
+      pkt_len = build_code3_ext_packet(pkt, 5, f0_pad_sep_rte,
+       sizeof(f0_pad_sep_rte));
+      opus_repacketizer_init(&rp);
+      expect_true(opus_repacketizer_cat(&rp, pkt, pkt_len) == OPUS_OK,
+       "cat 5f pad+sep RTE");
+      out_len = opus_repacketizer_out_range(&rp, 2, 4, sub_pkt,
+       sizeof(sub_pkt));
+      expect_true(out_len > 0
+       && opus_packet_parse_impl(sub_pkt, out_len, 0, NULL, NULL, sz, NULL,
+       NULL, &pad_ptr, &pad_len) == 2
+       && opus_packet_extensions_count_ext(pad_ptr, pad_len, nb_frame_exts, 2)
+       == 8
+       && opus_packet_extensions_parse_ext(pad_ptr, pad_len, parsed,
+       &nb_parsed, nb_frame_exts, 2) == OPUS_OK,
+       "expected exact [2, 4) slice of padded/0-sep L=0 RTE");
+      check_ext_data(f0_pad_sep_rte_exts, parsed, nb_parsed);
+   }
 }
 
 void test_extension_iterator_frame_max(void)
@@ -853,6 +1055,134 @@ void test_extension_iterator_frame_max(void)
    opus_extension_iterator_set_frame_max(&iter, 5);
    expect_true(opus_extension_iterator_find(&iter, &fext, 124) == 0,
     "expected frame_max > nb_frames to clamp to nb_frames");
+}
+
+void test_pathological(void)
+{
+   const opus_int32 EXT_SZ = 16000;
+   unsigned char *ext_buf = (unsigned char *)malloc(40256);
+   unsigned char *pkt1 = (unsigned char *)malloc(40512);
+   unsigned char pkt2[8];
+   unsigned char *out_small = (unsigned char *)malloc(65536);
+   unsigned char *out_large = (unsigned char *)malloc(1500000);
+   OpusRepacketizer rp;
+   opus_int32 len1, len2, res, pad_len, pos;
+   const unsigned char *pad_ptr;
+   opus_int16 sz[48];
+   int k;
+   OpusExtensionIterator iter;
+   opus_extension_data fext;
+
+   /* 48 concatenated 25 kB zero-padded packets (only 48 exts total). */
+   ext_buf[0] = 0x06;
+   memset(ext_buf + 1, 0, 24999);
+   len1 = build_code3_ext_packet(pkt1, 1, ext_buf, 25000);
+   opus_repacketizer_init(&rp);
+   for (k = 0; k < 48; k++)
+      expect_true(opus_repacketizer_cat(&rp, pkt1, len1) == OPUS_OK, "cat zp");
+   res = opus_repacketizer_out(&rp, out_small, 65536);
+   expect_true(res == 5, "expected 48x 0x06 + zero-padding to collapse to 5B");
+
+   memset(ext_buf, 0x06, EXT_SZ - 1);
+   ext_buf[EXT_SZ - 1] = 0x04;
+
+   /* 48-frame 0-byte RTE round-trip + iterator_find */
+   len1 = build_code3_ext_packet(pkt1, 48, ext_buf, EXT_SZ);
+   opus_repacketizer_init(&rp);
+   expect_true(opus_repacketizer_cat(&rp, pkt1, len1) == OPUS_OK, "cat 48");
+   res = opus_repacketizer_out(&rp, out_small, 65536);
+   expect_true(res == len1 && memcmp(pkt1, out_small, len1) == 0,
+    "expected exact 16 kB RTE packet round-trip");
+   opus_extension_iterator_init(&iter, ext_buf, EXT_SZ, 48);
+   expect_true(opus_extension_iterator_find(&iter, &fext, 4) == 0,
+    "expected iterator_find(4) == 0 on 0-byte RTE");
+
+   /* Two 24-frame RTE packets merged -> collapses to single 48-frame RTE */
+   len1 = build_code3_ext_packet(pkt1, 24, ext_buf, EXT_SZ);
+   opus_repacketizer_init(&rp);
+   expect_true(opus_repacketizer_cat(&rp, pkt1, len1) == OPUS_OK, "cat 24a");
+   expect_true(opus_repacketizer_cat(&rp, pkt1, len1) == OPUS_OK, "cat 24b");
+   res = opus_repacketizer_out(&rp, out_small, 65536);
+   expect_true(res == build_code3_ext_packet(pkt1, 48, ext_buf, EXT_SZ),
+    "expected merged 24f+24f RTE packet to collapse");
+
+   /* 47-frame 0-byte RTE + 1 empty frame */
+   len1 = build_code3_ext_packet(pkt1, 47, ext_buf, EXT_SZ);
+   len2 = build_code3_ext_packet(pkt2, 1, NULL, 0);
+   opus_repacketizer_init(&rp);
+   expect_true(opus_repacketizer_cat(&rp, pkt1, len1) == OPUS_OK, "cat 47");
+   expect_true(opus_repacketizer_cat(&rp, pkt2, len2) == OPUS_OK, "cat 1");
+   expect_true(opus_repacketizer_out(&rp, out_small, 4000)
+    == OPUS_BUFFER_TOO_SMALL, "expected BUFFER_TOO_SMALL on 4 kB buffer");
+   expect_true(opus_repacketizer_out(&rp, out_small, 65536)
+    == OPUS_BUFFER_TOO_SMALL, "expected BUFFER_TOO_SMALL on 64 kB buffer");
+   res = opus_repacketizer_out(&rp, out_large, 1500000);
+   expect_true(res > 47 * (EXT_SZ - 1), "expected expanded output packet");
+   expect_true(opus_packet_parse_impl(out_large, res, 0, NULL, NULL, sz,
+    NULL, NULL, &pad_ptr, &pad_len) == 48
+    && opus_packet_extensions_count(pad_ptr, pad_len, 48)
+    == 47 * (EXT_SZ - 1), "expected 47*(EXT_SZ-1) unrepeated extensions");
+
+   /* 1 empty frame + 47-frame 0-byte RTE -> stays ~16 kB via frame-1 RTE */
+   opus_repacketizer_init(&rp);
+   expect_true(opus_repacketizer_cat(&rp, pkt2, len2) == OPUS_OK, "cat 1f");
+   expect_true(opus_repacketizer_cat(&rp, pkt1, len1) == OPUS_OK, "cat 47f");
+   res = opus_repacketizer_out(&rp, out_small, 65536);
+   expect_true(res == len1 + 1 || res == len1 + 2,
+    "expected 1f+47f RTE packet to stay compact");
+   expect_true(opus_packet_parse_impl(out_small, res, 0, NULL, NULL, sz,
+    NULL, NULL, &pad_ptr, &pad_len) == 48
+    && opus_packet_extensions_count(pad_ptr, pad_len, 48)
+    == 47 * (EXT_SZ - 1), "expected 47*(EXT_SZ-1) instances in 1f+47f");
+
+   /* Leading 1-byte RTE followed by alternating [0x06, 0x05] -> single RTE */
+   pos = 0;
+   ext_buf[pos++] = 0x07;
+   ext_buf[pos++] = 'X';
+   ext_buf[pos++] = 0x05;
+   memset(ext_buf + pos, 'X', 47);
+   pos += 47;
+   for (k = 0; k < (EXT_SZ - pos) / 2; k++)
+   {
+      ext_buf[pos + 2*k] = 0x06;
+      ext_buf[pos + 2*k + 1] = 0x05;
+   }
+   len1 = build_code3_ext_packet(pkt1, 48, ext_buf,
+    pos + 2 * ((EXT_SZ - pos) / 2));
+   opus_repacketizer_init(&rp);
+   expect_true(opus_repacketizer_cat(&rp, pkt1, len1) == OPUS_OK, "cat alt");
+   res = opus_repacketizer_out(&rp, out_small, 65536);
+   expect_true(res > 0 && res < EXT_SZ, "expected merged single RTE");
+
+   /* Mixed 1B + 0B + long RTE + trailing frame-47 extension */
+   pos = 0;
+   ext_buf[pos++] = 0x07;
+   ext_buf[pos++] = 'A';
+   memset(ext_buf + pos, 0x06, EXT_SZ - 205);
+   pos += EXT_SZ - 205;
+   ext_buf[pos++] = (33 << 1) | 1;
+   ext_buf[pos++] = 1;
+   ext_buf[pos++] = 'Z';
+   ext_buf[pos++] = 0x05;
+   for (k = 1; k <= 47; k++)
+   {
+      ext_buf[pos++] = 'A';
+      ext_buf[pos++] = 1;
+      ext_buf[pos++] = 'Z';
+   }
+   ext_buf[pos++] = 0x03;
+   ext_buf[pos++] = 47;
+   ext_buf[pos++] = (124 << 1) | 0;
+   len1 = build_code3_ext_packet(pkt1, 48, ext_buf, pos);
+   opus_repacketizer_init(&rp);
+   expect_true(opus_repacketizer_cat(&rp, pkt1, len1) == OPUS_OK, "cat mix");
+   res = opus_repacketizer_out(&rp, out_small, 65536);
+   expect_true(res > 0 && res <= len1, "expected compact mixed RTE output");
+
+   free(ext_buf);
+   free(pkt1);
+   free(out_small);
+   free(out_large);
 }
 
 int main(int argc, char **argv)
@@ -881,10 +1211,12 @@ int main(int argc, char **argv)
    test_extensions_parse_zero();
    test_extensions_parse_fail();
    test_extensions_repeating();
+   test_extensions_generate_from_iterators();
    test_random_extensions_parse();
    test_opus_repacketizer_out_range_impl();
    test_repacketizer_out_range_slice();
    test_extension_iterator_frame_max();
+   test_pathological();
    fprintf(stderr,"Tests completed successfully.\n");
    return 0;
 }
