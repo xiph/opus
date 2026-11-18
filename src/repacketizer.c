@@ -316,7 +316,7 @@ opus_int32 opus_repacketizer_out_range_impl(OpusRepacketizer *rp, int begin, int
    for (i=0;i<count;i++)
    {
       /* Using OPUS_MOVE() instead of OPUS_COPY() in case we're doing in-place
-         padding from opus_packet_pad or opus_packet_unpad(). */
+         padding from opus_packet_unpad(). */
       /* assert disabled because it's not valid in C. */
       /* celt_assert(frames[i] + len[i] <= data || ptr <= frames[i]); */
       OPUS_MOVE(ptr, frames[i], len[i]);
@@ -358,7 +358,8 @@ opus_int32 opus_packet_pad_impl(unsigned char *data, opus_int32 len, opus_int32 
       return OPUS_BAD_ARG;
    ALLOC(copy, len, unsigned char);
    opus_repacketizer_init(&rp);
-   /* Moving payload to the end of the packet so we can do in-place padding */
+   /* Make a copy so we do not have to support operating in-place with
+       extensions*/
    OPUS_COPY(copy, data, len);
    ret = opus_repacketizer_cat(&rp, copy, len);
    if (ret != OPUS_OK)
