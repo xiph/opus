@@ -68,10 +68,10 @@ typedef struct OpusExtensionIterator {
 } OpusExtensionIterator;
 
 typedef struct {
-   int id;
-   int frame;
-   const unsigned char *data;
+   opus_int16 id;
+   opus_int16 frame;
    opus_int32 len;
+   const unsigned char *data;
 } opus_extension_data;
 
 typedef struct {

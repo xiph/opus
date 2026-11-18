@@ -46,10 +46,10 @@
 void test_extensions_generate_success(void)
 {
    static const opus_extension_data ext[] = {
-      {3, 0, (const unsigned char *)"a", 1},
-      {32, 10, (const unsigned char *)"DRED", 4},
-      {33, 1, (const unsigned char *)"NOT DRED", 8},
-      {4, 4, (const unsigned char *)NULL, 0}
+      {3, 0, 1, (const unsigned char *)"a"},
+      {32, 10, 4, (const unsigned char *)"DRED"},
+      {33, 1, 8, (const unsigned char *)"NOT DRED"},
+      {4, 4, 0, (const unsigned char *)NULL}
    };
 
    int result;
@@ -124,10 +124,10 @@ void test_extensions_generate_zero(void)
 void test_extensions_generate_no_padding(void)
 {
    static const opus_extension_data ext[] = {
-      {3, 0, (const unsigned char *)"a", 1},
-      {32, 10, (const unsigned char *)"DRED", 4},
-      {33, 1, (const unsigned char *)"NOT DRED", 8},
-      {4, 4, (const unsigned char *)NULL, 0}
+      {3, 0, 1, (const unsigned char *)"a"},
+      {32, 10, 4, (const unsigned char *)"DRED"},
+      {33, 1, 8, (const unsigned char *)"NOT DRED"},
+      {4, 4, 0, (const unsigned char *)NULL}
    };
 
    int result;
@@ -140,10 +140,10 @@ void test_extensions_generate_no_padding(void)
 void test_extensions_generate_fail(void)
 {
    static const opus_extension_data ext[] = {
-      {3, 0, (const unsigned char *)"a", 1},
-      {32, 10, (const unsigned char *)"DRED", 4},
-      {33, 1, (const unsigned char *)"NOT DRED", 8},
-      {4, 4, (const unsigned char *)NULL, 0}
+      {3, 0, 1, (const unsigned char *)"a"},
+      {32, 10, 4, (const unsigned char *)"DRED"},
+      {33, 1, 8, (const unsigned char *)"NOT DRED"},
+      {4, 4, 0, (const unsigned char *)NULL}
    };
 
    int result;
@@ -172,7 +172,7 @@ void test_extensions_generate_fail(void)
    /* invalid id */
    {
       static const opus_extension_data id_too_big[] = {
-         {256, 0, (const unsigned char *)"a", 1},
+         {256, 0, 1, (const unsigned char *)"a"},
       };
       result = opus_packet_extensions_generate(packet, sizeof(packet),
        id_too_big, 1, 11, 1);
@@ -182,7 +182,7 @@ void test_extensions_generate_fail(void)
    /* invalid id */
    {
       static const opus_extension_data id_too_small[] = {
-         {2, 0, (const unsigned char *)"a", 1},
+         {2, 0, 1, (const unsigned char *)"a"},
       };
       result = opus_packet_extensions_generate(packet, sizeof(packet),
        id_too_small, 1, 11, 1);
@@ -192,7 +192,7 @@ void test_extensions_generate_fail(void)
    /* frame count too big */
    {
       static const opus_extension_data frame_too_big[] = {
-         {33, 11, (const unsigned char *)"a", 1},
+         {33, 11, 1, (const unsigned char *)"a"},
       };
       result = opus_packet_extensions_generate(packet, sizeof(packet),
        frame_too_big, 1, 49, 1);
@@ -202,7 +202,7 @@ void test_extensions_generate_fail(void)
    /* frame index too small */
    {
       static const opus_extension_data frame_too_big[] = {
-         {33, -1, (const unsigned char *)"a", 1},
+         {33, -1, 1, (const unsigned char *)"a"},
       };
       result = opus_packet_extensions_generate(packet, sizeof(packet),
        frame_too_big, 1, 11, 1);
@@ -212,7 +212,7 @@ void test_extensions_generate_fail(void)
    /* frame index too big */
    {
       static const opus_extension_data frame_too_big[] = {
-         {33, 11, (const unsigned char *)"a", 1},
+         {33, 11, 1, (const unsigned char *)"a"},
       };
       result = opus_packet_extensions_generate(packet, sizeof(packet),
        frame_too_big, 1, 11, 1);
@@ -222,7 +222,7 @@ void test_extensions_generate_fail(void)
    /* size too big for extension IDs 1 through 31 */
    {
       static const opus_extension_data size_too_big[] = {
-         {3, 0, (const unsigned char *)"abcd", 4},
+         {3, 0, 4, (const unsigned char *)"abcd"},
       };
       result = opus_packet_extensions_generate(packet, sizeof(packet),
        size_too_big, 1, 1, 1);
@@ -232,7 +232,7 @@ void test_extensions_generate_fail(void)
    /* negative size for extension IDs 1 through 31 */
    {
       static const opus_extension_data neg_size[] = {
-         {3, 0, NULL, -4},
+         {3, 0, -4, NULL},
       };
       result = opus_packet_extensions_generate(packet, sizeof(packet),
        neg_size, 1, 1, 1);
@@ -242,7 +242,7 @@ void test_extensions_generate_fail(void)
    /* negative size for extension IDs 32 through 127 */
    {
       static const opus_extension_data neg_size_33[] = {
-         {33, 0, NULL, -4},
+         {33, 0, -4, NULL},
       };
       result = opus_packet_extensions_generate(packet, sizeof(packet),
        neg_size_33, 1, 1, 1);
@@ -252,8 +252,8 @@ void test_extensions_generate_fail(void)
    /* length + lacing overflow for non-final long extension */
    {
       static const opus_extension_data huge_len[] = {
-         {33, 0, (const unsigned char *)"a", 0x7FFFFFFF},
-         {3, 0, NULL, 0}
+         {33, 0, OPUS_INT32_MAX, (const unsigned char *)"a"},
+         {3, 0, 0, NULL}
       };
       memset(packet + 16, 0xFE, sizeof(packet) - 16);
       result = opus_packet_extensions_generate(packet, 16, huge_len, 2, 1, 0);
@@ -272,10 +272,10 @@ void test_extensions_generate_fail(void)
 void test_extensions_parse_success(void)
 {
    static const opus_extension_data ext[] = {
-      {3, 0, (const unsigned char *)"a", 1},
-      {32, 10, (const unsigned char *)"DRED", 4},
-      {33, 1, (const unsigned char *)"NOT DRED", 8},
-      {4, 4, (const unsigned char *)NULL, 0}
+      {3, 0, 1, (const unsigned char *)"a"},
+      {32, 10, 4, (const unsigned char *)"DRED"},
+      {33, 1, 8, (const unsigned char *)"NOT DRED"},
+      {4, 4, 0, (const unsigned char *)NULL}
    };
    opus_extension_data ext_out[10];
    opus_int32 nb_ext;
@@ -316,7 +316,7 @@ void test_extensions_parse_success(void)
 void test_extensions_parse_zero(void)
 {
    static const opus_extension_data ext[] = {
-      {32, 1, (const unsigned char *)"DRED", 4},
+      {32, 1, 4, (const unsigned char *)"DRED"},
    };
    opus_int32 nb_ext;
    int nb_frames;
@@ -335,13 +335,13 @@ void test_extensions_parse_zero(void)
 void test_extensions_parse_fail(void)
 {
    static const opus_extension_data ext[] = {
-      {3, 0, (const unsigned char *)"a", 1},
-      {33, 1, (const unsigned char *)"NOT DRED", 8},
-      {4, 4, (const unsigned char *)NULL, 0},
-      {32, 10, (const unsigned char *)"DRED", 4},
-      {32, 9, (const unsigned char *)"DRED", 4},
-      {4, 9, (const unsigned char *)"b", 1},
-      {4, 10, (const unsigned char *)"c", 1}
+      {3, 0, 1, (const unsigned char *)"a"},
+      {33, 1, 8, (const unsigned char *)"NOT DRED"},
+      {4, 4, 0, (const unsigned char *)NULL},
+      {32, 10, 4, (const unsigned char *)"DRED"},
+      {32, 9, 4, (const unsigned char *)"DRED"},
+      {4, 9, 1, (const unsigned char *)"b"},
+      {4, 10, 1, (const unsigned char *)"c"}
    };
    opus_extension_data ext_out[10];
    opus_int32 nb_ext;
@@ -461,19 +461,19 @@ static void check_ext_data(const opus_extension_data *ext_in,
 void test_extensions_repeating(void)
 {
    static const opus_extension_data ext[] = {
-      {3, 0, (const unsigned char *)"a", 1},
-      {3, 1, (const unsigned char *)"b", 1},
-      {3, 2, (const unsigned char *)"c", 1},
-      {4, 0, (const unsigned char *)"d", 1},
-      {4, 1, (const unsigned char *)NULL, 0},
-      {4, 2, (const unsigned char *)NULL, 0},
-      {32, 2, (const unsigned char *)"DRED2", 5},
-      {32, 1, (const unsigned char *)"DRED", 4},
-      {5, 1, (const unsigned char *)NULL, 0},
-      {5, 2, (const unsigned char *)NULL, 0},
-      {6, 2, (const unsigned char *)"f", 1},
-      {6, 1, (const unsigned char *)"e", 1},
-      {32, 2, (const unsigned char *)"DREDthree", 9}
+      {3, 0, 1, (const unsigned char *)"a"},
+      {3, 1, 1, (const unsigned char *)"b"},
+      {3, 2, 1, (const unsigned char *)"c"},
+      {4, 0, 1, (const unsigned char *)"d"},
+      {4, 1, 0, (const unsigned char *)NULL},
+      {4, 2, 0, (const unsigned char *)NULL},
+      {32, 2, 5, (const unsigned char *)"DRED2"},
+      {32, 1, 4, (const unsigned char *)"DRED"},
+      {5, 1, 0, (const unsigned char *)NULL},
+      {5, 2, 0, (const unsigned char *)NULL},
+      {6, 2, 1, (const unsigned char *)"f"},
+      {6, 1, 1, (const unsigned char *)"e"},
+      {32, 2, 9, (const unsigned char *)"DREDthree"}
    };
    static const opus_int32 encoded_len[] = {
       0,
@@ -591,10 +591,10 @@ void test_extensions_repeating(void)
 void test_extensions_generate_from_iterators(void)
 {
    static const opus_extension_data ext[] = {
-      {3, 0, (const unsigned char *)"a", 1},
-      {3, 1, (const unsigned char *)NULL, 0},
-      {32, 2, (const unsigned char *)"DRED", 4},
-      {32, 3, (const unsigned char *)"DRED2", 5}
+      {3, 0, 1, (const unsigned char *)"a"},
+      {3, 1, 0, (const unsigned char *)NULL},
+      {32, 2, 4, (const unsigned char *)"DRED"},
+      {32, 3, 5, (const unsigned char *)"DRED2"}
    };
    opus_ext_iterator_range iters[2];
    int len, len2;
@@ -827,8 +827,8 @@ void test_opus_repacketizer_out_range_impl(void)
    int res, len;
    int first_count = 0, second_count = 0;
    static const opus_extension_data ext[] = {
-      {33, 0, (const unsigned char *)"abcdefg", 7},
-      {100, 0, (const unsigned char *)"uvwxyz", 6},
+      {33, 0, 7, (const unsigned char *)"abcdefg"},
+      {100, 0, 6, (const unsigned char *)"uvwxyz"},
    };
 
    opus_repacketizer_init(&rp);
@@ -1002,14 +1002,14 @@ void test_repacketizer_out_range_slice(void)
          'q', 'r', 's', 'V'
       };
       static const opus_extension_data f0_pad_sep_rte_exts[] = {
-         {3, 0, NULL, 0},
-         {32, 0, (const unsigned char *)"ef", 2},
-         {4, 0, (const unsigned char *)"Z", 1},
-         {4, 0, NULL, 0},
-         {3, 1, NULL, 0},
-         {32, 1, (const unsigned char *)"gh", 2},
-         {4, 1, (const unsigned char *)"W", 1},
-         {4, 1, NULL, 0}
+         {3, 0, 0, NULL},
+         {32, 0, 2, (const unsigned char *)"ef"},
+         {4, 0, 1, (const unsigned char *)"Z"},
+         {4, 0, 0, NULL},
+         {3, 1, 0, NULL},
+         {32, 1, 2, (const unsigned char *)"gh"},
+         {4, 1, 1, (const unsigned char *)"W"},
+         {4, 1, 0, NULL}
       };
       opus_int32 nb_frame_exts[48], nb_parsed = 16;
       opus_extension_data parsed[16];

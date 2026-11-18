@@ -195,8 +195,8 @@ static int opus_extension_iterator_next_repeat(OpusExtensionIterator *iter,
          if (ext != NULL) {
             ext->id = repeat_id_byte >> 1;
             ext->frame = iter->repeat_frame;
-            ext->data = curr_data0 + header_size;
             ext->len = iter->curr_data - curr_data0 - header_size;
+            ext->data = curr_data0 + header_size;
          }
          return 1;
       }
@@ -299,8 +299,8 @@ int opus_extension_iterator_next(OpusExtensionIterator *iter,
          if (ext != NULL) {
             ext->id = id;
             ext->frame = iter->curr_frame;
-            ext->data = curr_data0 + header_size;
             ext->len = iter->curr_data - curr_data0 - header_size;
+            ext->data = curr_data0 + header_size;
          }
          return 1;
       }
