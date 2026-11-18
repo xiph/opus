@@ -273,7 +273,6 @@ int opus_extension_iterator_next(OpusExtensionIterator *iter,
          }
          iter->repeat_data = iter->curr_data;
          iter->last_long = NULL;
-         iter->trailing_short_len = 0;
       }
       else if (id == 2) {
          int ret;
