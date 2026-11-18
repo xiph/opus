@@ -117,7 +117,7 @@ void test_extensions_generate_zero(void)
    unsigned char packet[32];
 
    /* zero length packet, zero extensions */
-   result = opus_packet_extensions_generate(packet, 0, NULL, 0, 0, 1);
+   result = opus_packet_extensions_generate(packet, 0, NULL, 0, 1, 1);
    expect_true(result == 0, "expected length 0");
 }
 

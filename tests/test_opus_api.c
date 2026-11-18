@@ -1742,6 +1742,20 @@ int test_repacketizer_api(void)
    if(opus_multistream_packet_pad(po,5,4,1)!=OPUS_BAD_ARG)test_failed();
    cfgs++;
 
+   /* 1-frame Code 3 packet, 0-byte frame, 1 byte of 0x00 padding (0 exts).
+      Unpadded Code 0 size = 1 byte; unpadded Code 3 size = 2 bytes. */
+   packet[0]=0xE3;
+   packet[1]=0x41;
+   packet[2]=0x01;
+   packet[3]=0x00;
+   /* pad == 0 with maxlen == Code 0 size (1). */
+   opus_repacketizer_init(rp);
+   if(opus_repacketizer_cat(rp, packet, 4)!=OPUS_OK)test_failed();
+   cfgs++;
+   ret=opus_repacketizer_out(rp, po, 1);
+   if(ret!=1)test_failed();
+   cfgs++;
+
    fprintf(stdout,"    opus_repacketizer_cat ........................ OK.\n");
    fprintf(stdout,"    opus_repacketizer_out ........................ OK.\n");
    fprintf(stdout,"    opus_repacketizer_out_range .................. OK.\n");

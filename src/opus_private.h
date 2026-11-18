@@ -36,6 +36,8 @@
 #include <stdarg.h> /* va_list */
 #include <stddef.h> /* offsetof */
 
+#define OPUS_INT32_MAX ((opus_int32)0x7FFFFFFF)
+
 struct OpusRepacketizer {
    unsigned char toc;
    int nb_frames;
@@ -71,6 +73,12 @@ typedef struct {
    const unsigned char *data;
    opus_int32 len;
 } opus_extension_data;
+
+typedef struct {
+  OpusExtensionIterator iter;
+  int                   frame_min;
+  int                   frame_offs;
+} opus_ext_iterator_range;
 
 void opus_extension_iterator_init(OpusExtensionIterator *iter,
  const unsigned char *data, opus_int32 len, opus_int32 nb_frames);
@@ -254,6 +262,11 @@ opus_int32 opus_packet_extensions_parse_ext(const unsigned char *data,
 opus_int32 opus_packet_extensions_generate(unsigned char *data, opus_int32 len,
  const opus_extension_data *extensions, opus_int32 nb_extensions,
  int nb_frames, int pad);
+
+opus_int32 opus_packet_extensions_generate_from_iterators(unsigned char *data,
+ opus_int32 len, const opus_extension_data *initial_extensions,
+ opus_int32 nb_initial_extensions, opus_ext_iterator_range *iters,
+ int nb_iters, int nb_frames, int pad);
 
 opus_int32 opus_packet_extensions_count(const unsigned char *data,
  opus_int32 len, int nb_frames);
