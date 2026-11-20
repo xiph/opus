@@ -60,6 +60,9 @@ typedef struct OpusExtensionIterator {
    opus_int32 repeat_len;
    opus_int32 src_len;
    opus_int32 trailing_short_len;
+   opus_uint32 curr_short_zeros_seen;
+   opus_uint32 repeat_short_zeros_seen;
+   opus_uint32 future_short_zeros_seen;
    int nb_frames;
    int frame_max;
    int curr_frame;

@@ -128,6 +128,9 @@ void opus_extension_iterator_init(OpusExtensionIterator *iter,
    iter->curr_len = iter->len = len;
    iter->repeat_len = iter->src_len = 0;
    iter->trailing_short_len = 0;
+   iter->curr_short_zeros_seen = 0;
+   iter->repeat_short_zeros_seen = 0;
+   iter->future_short_zeros_seen = 0;
    iter->frame_max = iter->nb_frames = nb_frames;
    iter->repeat_frame = iter->curr_frame = 0;
    iter->repeat_l = 0;
@@ -141,6 +144,9 @@ void opus_extension_iterator_reset(OpusExtensionIterator *iter) {
    iter->curr_len = iter->len;
    iter->repeat_frame = iter->curr_frame = 0;
    iter->trailing_short_len = 0;
+   iter->curr_short_zeros_seen = 0;
+   iter->repeat_short_zeros_seen = 0;
+   iter->future_short_zeros_seen = 0;
 }
 
 /* Tell the iterator not to return any extensions for frames of index
@@ -170,6 +176,16 @@ static int opus_extension_iterator_next_repeat(OpusExtensionIterator *iter,
          celt_assert(iter->src_len >= 0);
          /* Don't repeat padding or frame separators with a 0 increment. */
          if (repeat_id_byte <= 3) continue;
+         /* Ignore multiple instances of the same short zero-byte extension
+             per frame. */
+         if (repeat_id_byte < 63 && !(repeat_id_byte&1)) {
+            opus_uint32 flag;
+            int id;
+            id = repeat_id_byte>>1;
+            flag = (opus_uint32)1<<id;
+            if (iter->repeat_short_zeros_seen & flag) continue;
+            iter->repeat_short_zeros_seen |= flag;
+         }
          /* If the "Repeat These Extensions" extension had L == 0 and this
              is the last repeated long extension, then force decoding the
              payload with L = 0. */
@@ -203,6 +219,7 @@ static int opus_extension_iterator_next_repeat(OpusExtensionIterator *iter,
       /* We finished repeating the extensions for this frame. */
       iter->src_data = iter->repeat_data;
       iter->src_len = iter->repeat_len;
+      iter->repeat_short_zeros_seen = iter->future_short_zeros_seen;
    }
    /* We finished repeating extensions. */
    iter->repeat_data = iter->curr_data;
@@ -217,6 +234,7 @@ static int opus_extension_iterator_next_repeat(OpusExtensionIterator *iter,
       }
    }
    iter->repeat_frame = 0;
+   iter->future_short_zeros_seen = iter->curr_short_zeros_seen;
    return 0;
 }
 
@@ -274,6 +292,7 @@ int opus_extension_iterator_next(OpusExtensionIterator *iter,
          }
          iter->repeat_data = iter->curr_data;
          iter->last_long = NULL;
+         iter->curr_short_zeros_seen = iter->future_short_zeros_seen;
       }
       else if (id == 2) {
          int ret;
@@ -282,6 +301,7 @@ int opus_extension_iterator_next(OpusExtensionIterator *iter,
          iter->repeat_len = curr_data0 - iter->repeat_data;
          iter->src_data = iter->repeat_data;
          iter->src_len = iter->repeat_len;
+         iter->repeat_short_zeros_seen = iter->future_short_zeros_seen;
          ret = opus_extension_iterator_next_repeat(iter, ext);
          if (ret) return ret;
       }
@@ -292,6 +312,14 @@ int opus_extension_iterator_next(OpusExtensionIterator *iter,
          if (id >= 32) {
            iter->last_long = iter->curr_data;
            iter->trailing_short_len = 0;
+         }
+         /* Ignore multiple instances of the same short zero-byte extension
+             per frame. */
+         else if (L == 0) {
+            opus_uint32 flag;
+            flag = (opus_uint32)1<<id;
+            if (iter->curr_short_zeros_seen & flag) continue;
+            iter->curr_short_zeros_seen |= flag;
          }
          /* Otherwise, keep track of how many payload bytes follow the last
              long extension. */

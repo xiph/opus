@@ -1060,6 +1060,8 @@ void test_extension_iterator_frame_max(void)
 void test_pathological(void)
 {
    const opus_int32 EXT_SZ = 16000;
+   opus_int32 ext_sz;
+   opus_int32 f0_short_bytes;
    unsigned char *ext_buf = (unsigned char *)malloc(40256);
    unsigned char *pkt1 = (unsigned char *)malloc(40512);
    unsigned char pkt2[8];
@@ -1083,57 +1085,70 @@ void test_pathological(void)
    res = opus_repacketizer_out(&rp, out_small, 65536);
    expect_true(res == 5, "expected 48x 0x06 + zero-padding to collapse to 5B");
 
-   memset(ext_buf, 0x06, EXT_SZ - 1);
-   ext_buf[EXT_SZ - 1] = 0x04;
+   ext_sz = (EXT_SZ - 1)|1;
+   memset(ext_buf, 0x07, ext_sz);
+   f0_short_bytes = 2*((EXT_SZ - 1)/49);
+   ext_buf[f0_short_bytes] = 0x04;
 
-   /* 48-frame 0-byte RTE round-trip + iterator_find */
-   len1 = build_code3_ext_packet(pkt1, 48, ext_buf, EXT_SZ);
+   /* 48-frame 1-byte RTE round-trip + iterator_find */
+   len1 = build_code3_ext_packet(pkt1, 48, ext_buf, ext_sz);
    opus_repacketizer_init(&rp);
    expect_true(opus_repacketizer_cat(&rp, pkt1, len1) == OPUS_OK, "cat 48");
    res = opus_repacketizer_out(&rp, out_small, 65536);
    expect_true(res == len1 && memcmp(pkt1, out_small, len1) == 0,
     "expected exact 16 kB RTE packet round-trip");
-   opus_extension_iterator_init(&iter, ext_buf, EXT_SZ, 48);
+   opus_extension_iterator_init(&iter, ext_buf, ext_sz, 48);
    expect_true(opus_extension_iterator_find(&iter, &fext, 4) == 0,
     "expected iterator_find(4) == 0 on 0-byte RTE");
+   ext_buf[f0_short_bytes] = 0x07;
 
    /* Two 24-frame RTE packets merged -> collapses to single 48-frame RTE */
-   len1 = build_code3_ext_packet(pkt1, 24, ext_buf, EXT_SZ);
+   f0_short_bytes = 2*((EXT_SZ - 1)/49);
+   ext_buf[f0_short_bytes] = 0x04;
+   ext_sz = 25*(f0_short_bytes>>1) + 1;
+   len1 = build_code3_ext_packet(pkt1, 24, ext_buf, ext_sz);
    opus_repacketizer_init(&rp);
    expect_true(opus_repacketizer_cat(&rp, pkt1, len1) == OPUS_OK, "cat 24a");
    expect_true(opus_repacketizer_cat(&rp, pkt1, len1) == OPUS_OK, "cat 24b");
+   ext_sz = 49*(f0_short_bytes>>1) + 1;
    res = opus_repacketizer_out(&rp, out_small, 65536);
-   expect_true(res == build_code3_ext_packet(pkt1, 48, ext_buf, EXT_SZ),
+   expect_true(res == build_code3_ext_packet(pkt1, 48, ext_buf, ext_sz),
     "expected merged 24f+24f RTE packet to collapse");
+   ext_buf[f0_short_bytes] = 0x07;
 
-   /* 47-frame 0-byte RTE + 1 empty frame */
-   len1 = build_code3_ext_packet(pkt1, 47, ext_buf, EXT_SZ);
+   /* 47-frame 1-byte RTE + 1 empty frame */
+   f0_short_bytes = 2*((EXT_SZ - 1)/48);
+   ext_buf[f0_short_bytes] = 0x04;
+   ext_sz = 48*(f0_short_bytes>>1) + 1;
+   len1 = build_code3_ext_packet(pkt1, 47, ext_buf, ext_sz);
    len2 = build_code3_ext_packet(pkt2, 1, NULL, 0);
    opus_repacketizer_init(&rp);
    expect_true(opus_repacketizer_cat(&rp, pkt1, len1) == OPUS_OK, "cat 47");
    expect_true(opus_repacketizer_cat(&rp, pkt2, len2) == OPUS_OK, "cat 1");
    expect_true(opus_repacketizer_out(&rp, out_small, 4000)
     == OPUS_BUFFER_TOO_SMALL, "expected BUFFER_TOO_SMALL on 4 kB buffer");
-   expect_true(opus_repacketizer_out(&rp, out_small, 65536)
-    == OPUS_BUFFER_TOO_SMALL, "expected BUFFER_TOO_SMALL on 64 kB buffer");
+   expect_true(opus_repacketizer_out(&rp, out_small, 30720)
+    == OPUS_BUFFER_TOO_SMALL, "expected BUFFER_TOO_SMALL on 30 kB buffer");
    res = opus_repacketizer_out(&rp, out_large, 1500000);
-   expect_true(res > 47 * (EXT_SZ - 1), "expected expanded output packet");
+   expect_true(res > 47 * f0_short_bytes, "expected expanded output packet");
    expect_true(opus_packet_parse_impl(out_large, res, 0, NULL, NULL, sz,
     NULL, NULL, &pad_ptr, &pad_len) == 48
     && opus_packet_extensions_count(pad_ptr, pad_len, 48)
-    == 47 * (EXT_SZ - 1), "expected 47*(EXT_SZ-1) unrepeated extensions");
+    == 47 * (f0_short_bytes>>1),
+    "expected 47*(f0_short_bytes>>1) unrepeated extensions");
 
-   /* 1 empty frame + 47-frame 0-byte RTE -> stays ~16 kB via frame-1 RTE */
+   /* 1 empty frame + 47-frame 1-byte RTE -> stays ~16 kB via frame-1 RTE */
    opus_repacketizer_init(&rp);
    expect_true(opus_repacketizer_cat(&rp, pkt2, len2) == OPUS_OK, "cat 1f");
    expect_true(opus_repacketizer_cat(&rp, pkt1, len1) == OPUS_OK, "cat 47f");
    res = opus_repacketizer_out(&rp, out_small, 65536);
-   expect_true(res == len1 + 1 || res == len1 + 2,
+   expect_true(res == len1 + 1,
     "expected 1f+47f RTE packet to stay compact");
    expect_true(opus_packet_parse_impl(out_small, res, 0, NULL, NULL, sz,
     NULL, NULL, &pad_ptr, &pad_len) == 48
     && opus_packet_extensions_count(pad_ptr, pad_len, 48)
-    == 47 * (EXT_SZ - 1), "expected 47*(EXT_SZ-1) instances in 1f+47f");
+    == 47 * (f0_short_bytes>>1),
+    "expected 47*(f0_short_bytes>>1) instances in 1f+47f");
 
    /* Leading 1-byte RTE followed by alternating [0x06, 0x05] -> single RTE */
    pos = 0;
@@ -1147,12 +1162,12 @@ void test_pathological(void)
       ext_buf[pos + 2*k] = 0x06;
       ext_buf[pos + 2*k + 1] = 0x05;
    }
-   len1 = build_code3_ext_packet(pkt1, 48, ext_buf,
-    pos + 2 * ((EXT_SZ - pos) / 2));
+   ext_sz = pos + 2 * ((EXT_SZ - pos) / 2);
+   len1 = build_code3_ext_packet(pkt1, 48, ext_buf, ext_sz);
    opus_repacketizer_init(&rp);
    expect_true(opus_repacketizer_cat(&rp, pkt1, len1) == OPUS_OK, "cat alt");
    res = opus_repacketizer_out(&rp, out_small, 65536);
-   expect_true(res > 0 && res < EXT_SZ, "expected merged single RTE");
+   expect_true(res > 0 && res < ext_sz, "expected merged single RTE");
 
    /* Mixed 1B + 0B + long RTE + trailing frame-47 extension */
    pos = 0;
