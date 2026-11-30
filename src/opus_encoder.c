@@ -126,6 +126,8 @@ struct OpusEncoder {
     int          first;
     /* Previous frame was dropped by DTX */
     int          prev_dtx;
+    /* DTX is in progress: the next inactive frame would be dropped */
+    int          in_dtx;
     celt_glog * energy_masking;
     StereoWidthState width_mem;
 #ifndef DISABLE_FLOAT_API
@@ -1123,10 +1125,12 @@ static opus_val32 compute_frame_energy(const opus_val16 *pcm, int frame_size, in
 /* Decides if DTX should be turned on (=1) or off (=0) */
 static int decide_dtx_mode(opus_int activity,            /* indicates if this frame contains speech/music */
                            int *nb_no_activity_ms_Q1,    /* number of consecutive milliseconds with no activity, in Q1 */
-                           int frame_size_ms_Q1          /* number of milliseconds in this update, in Q1 */
+                           int frame_size_ms_Q1,         /* number of milliseconds in this update, in Q1 */
+                           int *in_dtx                   /* whether DTX is in progress after this frame */
                            )
 
 {
+   int dtx_drop = 0;
    if (!activity)
    {
       /* The number of consecutive DTX frames should be within the allowed bounds.
@@ -1138,14 +1142,17 @@ static int decide_dtx_mode(opus_int activity,            /* indicates if this fr
       {
          if (*nb_no_activity_ms_Q1 <= (NB_SPEECH_FRAMES_BEFORE_DTX + MAX_CONSECUTIVE_DTX)*20*2)
             /* Valid frame for DTX! */
-            return 1;
+            dtx_drop = 1;
          else
             (*nb_no_activity_ms_Q1) = NB_SPEECH_FRAMES_BEFORE_DTX*20*2;
       }
    } else
       (*nb_no_activity_ms_Q1) = 0;
 
-   return 0;
+   /* Also set on the frames sent during DTX (end of the hangover, refresh),
+      since the next inactive frame would be dropped. */
+   *in_dtx = *nb_no_activity_ms_Q1 >= NB_SPEECH_FRAMES_BEFORE_DTX*20*2;
+   return dtx_drop;
 }
 
 static int compute_redundancy_bytes(opus_int32 max_data_bytes, opus_int32 bitrate_bps, int frame_rate, int channels)
@@ -2603,7 +2610,7 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
     /* DTX decision */
     if (st->use_dtx && !st->silk_mode.useDTX)
     {
-       if (decide_dtx_mode(activity, &st->nb_no_activity_ms_Q1, 2*1000*frame_size/st->Fs))
+       if (decide_dtx_mode(activity, &st->nb_no_activity_ms_Q1, 2*1000*frame_size/st->Fs, &st->in_dtx))
        {
           st->prev_dtx = 1;
           st->rangeFinal = 0;
@@ -2613,6 +2620,7 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
        }
     } else {
        st->nb_no_activity_ms_Q1 = 0;
+       st->in_dtx = 0;
     }
 
     /* In the unlikely case that the SILK encoder busted its target, tell
@@ -3354,7 +3362,7 @@ int opus_encoder_ctl(OpusEncoder *st, int request, ...)
             }
             else if (st->use_dtx) {
                 /* DTX determined by Opus. */
-                *value = st->nb_no_activity_ms_Q1 >= NB_SPEECH_FRAMES_BEFORE_DTX*20*2;
+                *value = st->in_dtx;
             }
             else {
                 *value = 0;
