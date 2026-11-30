@@ -2277,7 +2277,8 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
             celt_assert( st->silk_mode.internalSampleRate == 16000 );
         }
 
-        st->silk_mode.opusCanSwitch = st->silk_mode.switchReady && !st->nonfinal_frame;
+        /* As for the mode, don't switch bandwidth in the middle of DTX. */
+        st->silk_mode.opusCanSwitch = st->silk_mode.switchReady && !st->nonfinal_frame && !st->in_dtx;
 
         if (activity == VAD_NO_DECISION) {
            activity = (st->silk_mode.signalType != TYPE_NO_VOICE_ACTIVITY);
