@@ -1566,8 +1566,10 @@ opus_int32 opus_encode_native(OpusEncoder *st, const opus_res *pcm, int frame_si
         celt_to_silk = (st->mode != MODE_CELT_ONLY);
         if (!celt_to_silk)
         {
-            /* Switch to SILK/hybrid if frame size is 10 ms or more*/
-            if (frame_size >= st->Fs/100)
+            /* Stay in SILK/hybrid for one more frame if it can carry the redundancy,
+               otherwise switch to CELT right away. */
+            if (frame_size >= st->Fs/100
+                  && compute_redundancy_bytes(max_data_bytes, st->bitrate_bps, frame_rate, st->stream_channels) != 0)
             {
                 st->mode = st->prev_mode;
                 to_celt = 1;
