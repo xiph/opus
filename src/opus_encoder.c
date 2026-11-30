@@ -1538,6 +1538,10 @@ opus_int32 opus_encode_native(OpusEncoder *st, const opus_res *pcm, int frame_si
           st->mode = MODE_SILK_ONLY;
 #endif
 
+       /* Don't switch mode in the middle of DTX: the switch would be dropped. */
+       if (st->prev_mode > 0 && st->in_dtx)
+          st->mode = st->prev_mode == MODE_CELT_ONLY ? MODE_CELT_ONLY : MODE_SILK_ONLY;
+
        /* If max_data_bytes represents less than 6 kb/s, switch to CELT-only mode */
        if (max_data_bytes < bitrate_to_bits(frame_rate > 50 ? 9000 : 6000, st->Fs, frame_size)/8)
           st->mode = MODE_CELT_ONLY;
