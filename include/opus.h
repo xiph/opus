@@ -737,7 +737,11 @@ OPUS_EXPORT OPUS_WARN_UNUSED_RESULT int opus_packet_get_bandwidth(const unsigned
   * @param [in] Fs <tt>opus_int32</tt>: Sampling rate in Hz.
   *                                     This must be a multiple of 400, or
   *                                     inaccurate results will be returned.
-  * @returns Number of samples per frame.
+  * @returns Number of samples per frame, per channel. This is the number of
+  *          PCM samples a single Opus frame decodes to for one channel; it
+  *          does not depend on the number of channels in the packet. To get
+  *          the total number of samples across all channels, multiply by
+  *          opus_packet_get_nb_channels().
   */
 OPUS_EXPORT OPUS_WARN_UNUSED_RESULT int opus_packet_get_samples_per_frame(const unsigned char *data, opus_int32 Fs) OPUS_ARG_NONNULL(1);
 
@@ -763,7 +767,11 @@ OPUS_EXPORT OPUS_WARN_UNUSED_RESULT int opus_packet_get_nb_frames(const unsigned
   * @param [in] Fs <tt>opus_int32</tt>: Sampling rate in Hz.
   *                                     This must be a multiple of 400, or
   *                                     inaccurate results will be returned.
-  * @returns Number of samples
+  * @returns Number of samples per channel. This is the per-channel PCM
+  *          sample count the whole packet decodes to (samples per frame
+  *          times the number of frames); it does not include the channel
+  *          count. Multiply by opus_packet_get_nb_channels() for the total
+  *          number of interleaved samples.
   * @retval OPUS_BAD_ARG Insufficient data was passed to the function
   * @retval OPUS_INVALID_PACKET The compressed data passed is corrupted or of an unsupported type
   */
