@@ -738,6 +738,17 @@ summary(
 )
 summary(
   {
+    'Deep PLC': opt_deep_plc,
+    'DRED': opt_dred,
+    'OSCE': opt_osce,
+    'PFA': opt_pfa,
+  },
+  section: 'DNN features',
+  bool_yn: true,
+  list_sep: ', ',
+)
+summary(
+  {
     'Custom modes': opt_custom_modes,
     'Max ambisonics order': ambisonics_max_order,
     'Assertions': opt_assertions,
