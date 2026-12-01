@@ -229,7 +229,7 @@ void clt_mdct_forward_c(const mdct_lookup *l, kiss_fft_scalar *in, kiss_fft_scal
 #ifdef FIXED_POINT
          maxval = MAX32(maxval, MAX32(ABS32(yc.r), ABS32(yc.i)));
 #endif
-#if defined(ENABLE_PFA)
+#if defined(ENABLE_PFA) || (defined(OPUS_ARM_TX_MDCT) && defined(OPUS_ARM_PRESUME_NEON_INTR))
          f2[i] = yc;
 #else
          f2[st->bitrev[i]] = yc;
@@ -241,7 +241,8 @@ void clt_mdct_forward_c(const mdct_lookup *l, kiss_fft_scalar *in, kiss_fft_scal
    }
 
    /* N/4 complex FFT, does not downscale anymore */
-#if defined(ENABLE_PFA)
+#if defined(ENABLE_PFA) || (defined(OPUS_ARM_TX_MDCT) && defined(OPUS_ARM_PRESUME_NEON_INTR))
+   celt_assert(N4 > 0);
    opus_fft_pfa_c(st, f2, f2 ARG_FIXED(scale_shift-headroom));
 #else
    opus_fft_impl(st, f2 ARG_FIXED(scale_shift-headroom));
