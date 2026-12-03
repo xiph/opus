@@ -1021,8 +1021,8 @@ static void celt_decode_lost(CELTDecoder * OPUS_RESTRICT st, int N, int LM
                attenuation = MULT16_16_Q15(attenuation, decay);
             }
             buf[decode_buffer_size-N+i] =
-                  SHL32(EXTEND32(MULT16_16_Q15(attenuation,
-                        exc[extrapolation_offset+j])), SIG_SHIFT);
+                  PSHR32(MULT16_16(attenuation,
+                        exc[extrapolation_offset+j]), 15-SIG_SHIFT);
             /* Compute the expected energy of the attenuated signal whose
                excitation we're copying. */
             tmp = MULT16_16_Q15(attenuation, sig[extrapolation_offset+j]);
