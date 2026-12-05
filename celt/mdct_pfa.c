@@ -28,19 +28,20 @@
 #include "config.h"
 #endif
 
-#if defined(ENABLE_PFA)
-
 #include "mdct.h"
+
+#if defined(OPUS_ARM_TX_MDCT) && defined(OPUS_ARM_PRESUME_NEON_INTR)
+#define USE_ARM_TX_MDCT
+#endif
+
+#if defined(ENABLE_PFA) || defined(USE_ARM_TX_MDCT)
+
 #include "kiss_fft.h"
 #include "_kiss_fft_guts.h"
 #include "stack_alloc.h"
 #include "mathops.h"
 #include <stddef.h>
 #include "celt_tx_tables.h"
-
-#if defined(OPUS_ARM_TX_MDCT) && defined(OPUS_ARM_PRESUME_NEON_INTR)
-#define USE_ARM_TX_MDCT
-#endif
 
 #define COS_2PI_5  celt_tx_tab_53[0]
 #define COS_4PI_5  celt_tx_tab_53[2]
@@ -537,9 +538,12 @@ void opus_fft_pfa_c(const kiss_fft_state *st, const kiss_fft_cpx *fin, kiss_fft_
    opus_pfa_impl(st, fin, fout, 0 ARG_FIXED(downshift));
 }
 
+#if defined(ENABLE_PFA)
 void opus_ifft_pfa_c(const kiss_fft_state *st, const kiss_fft_cpx *fin, kiss_fft_cpx *fout ARG_FIXED(int fft_shift))
 {
    opus_pfa_impl(st, fin, fout, 1 ARG_FIXED(fft_shift));
 }
 
-#endif /* ENABLE_PFA */
+#endif
+
+#endif /* ENABLE_PFA || USE_ARM_TX_MDCT */
