@@ -159,7 +159,8 @@ int lpcnet_plc_conceal(LPCNetPLCState *st, opus_int16 *pcm) {
   celt_assert(st->loaded);
   if (st->blend == 0) {
     int count = 0;
-    st->plc_net = st->plc_bak[0];
+    if (st->predict_pos == 0) OPUS_CLEAR(&st->plc_net, 1);
+    else st->plc_net = st->plc_bak[0];
     while (st->analysis_pos + FRAME_SIZE <= PLC_BUF_SIZE) {
       float x[FRAME_SIZE];
       float plc_features[2*NB_BANDS+NB_FEATURES+1];
