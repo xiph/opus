@@ -57,10 +57,11 @@ struct LPCNetPLCState {
 
 #define LPCNET_PLC_RESET_START fec
   float fec[PLC_MAX_FEC][NB_FEATURES];
-  int analysis_gap;
   int fec_read_pos;
   int fec_fill_pos;
   int fec_skip;
+#define LPCNET_PLC_RESET_STATE_START analysis_gap
+  int analysis_gap;
   int analysis_pos;
   int predict_pos;
   float pcm[PLC_BUF_SIZE];
@@ -73,6 +74,7 @@ struct LPCNetPLCState {
 };
 
 void lpcnet_encoder_reset(LPCNetEncState *st);
+void lpcnet_plc_reset_state(LPCNetPLCState *st);
 
 void preemphasis(float *y, float *mem, const float *x, float coef, int N);
 

@@ -42,18 +42,24 @@
 /* Comment this out to have LPCNet update its state on every good packet (slow). */
 #define PLC_SKIP_UPDATES
 
-void lpcnet_plc_reset(LPCNetPLCState *st) {
-  OPUS_CLEAR((char*)&st->LPCNET_PLC_RESET_START,
+void lpcnet_plc_reset_state(LPCNetPLCState *st) {
+  OPUS_CLEAR((char*)&st->LPCNET_PLC_RESET_STATE_START,
           sizeof(LPCNetPLCState)-
-          ((char*)&st->LPCNET_PLC_RESET_START - (char*)st));
+          ((char*)&st->LPCNET_PLC_RESET_STATE_START - (char*)st));
   lpcnet_encoder_reset(&st->enc);
   fargan_reset(&st->fargan);
-  OPUS_CLEAR(st->pcm, PLC_BUF_SIZE);
   st->blend = 0;
   st->loss_count = 0;
   st->analysis_gap = 1;
   st->analysis_pos = PLC_BUF_SIZE;
   st->predict_pos = PLC_BUF_SIZE;
+}
+
+void lpcnet_plc_reset(LPCNetPLCState *st) {
+  OPUS_CLEAR((char*)&st->LPCNET_PLC_RESET_START,
+          (char*)&st->LPCNET_PLC_RESET_STATE_START -
+          (char*)&st->LPCNET_PLC_RESET_START);
+  lpcnet_plc_reset_state(st);
 }
 
 int lpcnet_plc_init(LPCNetPLCState *st) {
