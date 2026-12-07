@@ -147,6 +147,13 @@ static void run_fargan_subframe(FARGANState *st, float *pcm, const float *cond, 
   fargan_deemphasis(pcm, &st->deemph_mem);
 }
 
+void fargan_reset(FARGANState *st)
+{
+  OPUS_CLEAR((char*)&st->FARGAN_RESET_START,
+          sizeof(FARGANState)-
+          ((char*)&st->FARGAN_RESET_START - (char*)st));
+}
+
 void fargan_cont(FARGANState *st, const float *pcm0, const float *features0)
 {
   int i;
@@ -154,6 +161,8 @@ void fargan_cont(FARGANState *st, const float *pcm0, const float *features0)
   float x0[FARGAN_CONT_SAMPLES];
   float dummy[FARGAN_SUBFRAME_SIZE];
   int period=0;
+
+  fargan_reset(st);
 
   /* Pre-load features. */
   for (i=0;i<5;i++) {

@@ -45,6 +45,7 @@
 typedef struct {
   FARGAN model;
   int arch;
+#define FARGAN_RESET_START cont_initialized
   int cont_initialized;
   float deemph_mem;
   float pitch_buf[PITCH_MAX_PERIOD];
@@ -57,6 +58,7 @@ typedef struct {
 } FARGANState;
 
 void fargan_init(FARGANState *st);
+void fargan_reset(FARGANState *st);
 int fargan_load_model(FARGANState *st, const void *data, int len);
 
 void fargan_cont(FARGANState *st, const float *pcm0, const float *features0);
