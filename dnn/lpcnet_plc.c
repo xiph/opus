@@ -39,9 +39,6 @@
 #define M_PI 3.141592653
 #endif
 
-/* Comment this out to have LPCNet update its state on every good packet (slow). */
-#define PLC_SKIP_UPDATES
-
 void lpcnet_plc_reset_state(LPCNetPLCState *st) {
   OPUS_CLEAR((char*)&st->LPCNET_PLC_RESET_STATE_START,
           sizeof(LPCNetPLCState)-
