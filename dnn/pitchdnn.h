@@ -14,6 +14,7 @@ typedef struct PitchDNN PitchDNN;
 
 typedef struct {
   PitchDNN model;
+#define PITCHDNN_RESET_START gru_state
   float gru_state[GRU_1_STATE_SIZE];
   float xcorr_mem1[(NB_XCORR_FEATURES + 2)*2];
   float xcorr_mem2[(NB_XCORR_FEATURES + 2)*2*8];
@@ -22,6 +23,7 @@ typedef struct {
 
 
 void pitchdnn_init(PitchDNNState *st);
+void pitchdnn_reset(PitchDNNState *st);
 int pitchdnn_load_model(PitchDNNState *st, const void *data, int len);
 
 float compute_pitchdnn(
