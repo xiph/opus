@@ -24,6 +24,7 @@
 
 struct LPCNetEncState{
   PitchDNNState pitchdnn;
+#define LPCNET_ENC_RESET_START analysis_mem
   float analysis_mem[OVERLAP_SIZE];
   float mem_preemph;
   kiss_fft_cpx prev_if[PITCH_IF_MAX_FREQ];
@@ -70,6 +71,8 @@ struct LPCNetPLCState {
   PLCNetState plc_net;
   PLCNetState plc_bak[2];
 };
+
+void lpcnet_encoder_reset(LPCNetEncState *st);
 
 void preemphasis(float *y, float *mem, const float *x, float coef, int N);
 

@@ -56,6 +56,13 @@ float compute_pitchdnn(
 }
 
 
+void pitchdnn_reset(PitchDNNState *st)
+{
+  OPUS_CLEAR((char*)&st->PITCHDNN_RESET_START,
+          sizeof(PitchDNNState)-
+          ((char*)&st->PITCHDNN_RESET_START - (char*)st));
+}
+
 void pitchdnn_init(PitchDNNState *st)
 {
   int ret;

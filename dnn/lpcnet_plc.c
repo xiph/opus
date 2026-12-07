@@ -46,7 +46,7 @@ void lpcnet_plc_reset(LPCNetPLCState *st) {
   OPUS_CLEAR((char*)&st->LPCNET_PLC_RESET_START,
           sizeof(LPCNetPLCState)-
           ((char*)&st->LPCNET_PLC_RESET_START - (char*)st));
-  lpcnet_encoder_init(&st->enc);
+  lpcnet_encoder_reset(&st->enc);
   fargan_reset(&st->fargan);
   OPUS_CLEAR(st->pcm, PLC_BUF_SIZE);
   st->blend = 0;
@@ -160,6 +160,7 @@ int lpcnet_plc_conceal(LPCNetPLCState *st, opus_int16 *pcm) {
   celt_assert(st->loaded);
   if (st->blend == 0) {
     int count = 0;
+    if (st->analysis_gap) lpcnet_encoder_reset(&st->enc);
     if (st->predict_pos == 0) OPUS_CLEAR(&st->plc_net, 1);
     else st->plc_net = st->plc_bak[0];
     while (st->analysis_pos + FRAME_SIZE <= PLC_BUF_SIZE) {

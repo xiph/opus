@@ -50,6 +50,13 @@ int lpcnet_encoder_get_size(void) {
   return sizeof(LPCNetEncState);
 }
 
+void lpcnet_encoder_reset(LPCNetEncState *st) {
+  OPUS_CLEAR((char*)&st->LPCNET_ENC_RESET_START,
+          sizeof(LPCNetEncState)-
+          ((char*)&st->LPCNET_ENC_RESET_START - (char*)st));
+  pitchdnn_reset(&st->pitchdnn);
+}
+
 int lpcnet_encoder_init(LPCNetEncState *st) {
   memset(st, 0, sizeof(*st));
   pitchdnn_init(&st->pitchdnn);
