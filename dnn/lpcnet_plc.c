@@ -47,6 +47,7 @@ void lpcnet_plc_reset(LPCNetPLCState *st) {
           sizeof(LPCNetPLCState)-
           ((char*)&st->LPCNET_PLC_RESET_START - (char*)st));
   lpcnet_encoder_init(&st->enc);
+  fargan_reset(&st->fargan);
   OPUS_CLEAR(st->pcm, PLC_BUF_SIZE);
   st->blend = 0;
   st->loss_count = 0;
