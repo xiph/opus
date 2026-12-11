@@ -45,8 +45,7 @@
 #if defined(OPUS_ARM_TX_MDCT)
 
 /* NEON inverse MDCT for the 48 kHz and 96 kHz mode sizes, falling back to
-   clt_mdct_backward_c() for other (custom mode) sizes. The forward MDCT is
-   not ported yet. */
+   clt_mdct_backward_c() for other (custom mode) sizes. */
 struct OpusTXContext;
 const struct OpusTXContext *celt_tx_mdct_kernel(int len);
 
