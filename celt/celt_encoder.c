@@ -1743,7 +1743,7 @@ int celt_encode_with_ec(CELTEncoder * OPUS_RESTRICT st, const opus_res * pcm, in
    ec_enc _enc;
    VARDECL(celt_sig, in);
    VARDECL(celt_sig, freq);
-   VARDECL(celt_norm, X);
+   celt_norm *X;
    VARDECL(celt_ener, bandE);
    VARDECL(celt_glog, bandLogE);
    VARDECL(celt_glog, bandLogE2);
@@ -1978,6 +1978,7 @@ int celt_encode_with_ec(CELTEncoder * OPUS_RESTRICT st, const opus_res * pcm, in
    if (effEnd > mode->effEBands)
       effEnd = mode->effEBands;
 
+   /* Reused for X[] once the MDCTs have been computed. */
    ALLOC(in, CC*(N+overlap), celt_sig);
 
    sample_max=MAX32(st->overlap_max, celt_maxabs_res(pcm, CC*(N-overlap)/st->upsample));
@@ -2248,7 +2249,9 @@ int celt_encode_with_ec(CELTEncoder * OPUS_RESTRICT st, const opus_res * pcm, in
    if (LM>0 && ec_tell(enc)+3<=total_bits)
       ec_enc_bit_logp(enc, isTransient, 3);
 
-   ALLOC(X, C*N, celt_norm);         /**< Interleaved normalised MDCTs */
+   /* in[] is no longer needed after the MDCTs, so reuse it for X[]. */
+   celt_assert(sizeof(celt_sig) == sizeof(celt_norm));
+   X = (celt_norm *)in;         /**< Interleaved normalised MDCTs */
 
    /* Band normalisation */
    normalise_bands(mode, freq, X, bandE, effEnd, C, M);
