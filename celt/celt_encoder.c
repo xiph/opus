@@ -1402,16 +1402,69 @@ static opus_val16 tone_detect(const celt_sig *in, int CC, int N, opus_val32 *ton
    return freq;
 }
 
-static opus_val16 find_prefilter_pitch(celt_sig *pre[2], int CC, int N,
+static opus_val16 find_prefilter_pitch(const celt_sig *prefilter_mem,
+      const celt_sig *in, int overlap, int CC, int N,
       int max_period, int min_period, int prev_period, opus_val16 prev_gain,
       int *pitch_index, int arch)
 {
+   int c, i;
+   int len = (max_period+N)>>1;
+   int half_max = max_period>>1;
    opus_val16 gain;
+#ifdef FIXED_POINT
+   int shift;
+   opus_val32 maxabs;
+#endif
    VARDECL(opus_val16, pitch_buf);
    SAVE_STACK;
-   ALLOC(pitch_buf, (max_period+N)>>1, opus_val16);
+   ALLOC(pitch_buf, len, opus_val16);
 
-   pitch_downsample(pre, pitch_buf, (max_period+N)>>1, CC, 2, arch);
+#ifdef FIXED_POINT
+   maxabs = MAX32(celt_maxabs32(prefilter_mem, max_period),
+         celt_maxabs32(in+overlap, N));
+   if (CC==2)
+   {
+      opus_val32 maxabs_1 = MAX32(celt_maxabs32(prefilter_mem+max_period, max_period),
+            celt_maxabs32(in+(N+overlap)+overlap, N));
+      maxabs = MAX32(maxabs, maxabs_1);
+   }
+   if (maxabs<1)
+      maxabs=1;
+   shift = celt_ilog2(maxabs)-10;
+   if (shift<0)
+      shift=0;
+   if (CC==2)
+      shift++;
+#endif
+   OPUS_CLEAR(pitch_buf, len);
+   c=0; do {
+      const celt_sig *mem = prefilter_mem+c*max_period;
+      const celt_sig *inc = in+c*(N+overlap)+overlap;
+#ifdef FIXED_POINT
+      pitch_buf[0] += SHR32(mem[1], shift+2) + SHR32(mem[0], shift+1);
+      for (i=1;i<half_max;i++)
+         pitch_buf[i] += SHR32(mem[2*i-1], shift+2) + SHR32(mem[2*i+1], shift+2) + SHR32(mem[2*i], shift+1);
+      if (half_max < len)
+         pitch_buf[half_max] += SHR32(mem[max_period-1], shift+2) + SHR32(inc[1], shift+2) + SHR32(inc[0], shift+1);
+      for (i=half_max+1;i<len;i++)
+      {
+         int j = 2*(i-half_max);
+         pitch_buf[i] += SHR32(inc[j-1], shift+2) + SHR32(inc[j+1], shift+2) + SHR32(inc[j], shift+1);
+      }
+#else
+      pitch_buf[0] += .25f*mem[1] + .5f*mem[0];
+      for (i=1;i<half_max;i++)
+         pitch_buf[i] += .25f*mem[2*i-1] + .25f*mem[2*i+1] + .5f*mem[2*i];
+      if (half_max < len)
+         pitch_buf[half_max] += .25f*mem[max_period-1] + .25f*inc[1] + .5f*inc[0];
+      for (i=half_max+1;i<len;i++)
+      {
+         int j = 2*(i-half_max);
+         pitch_buf[i] += .25f*inc[j-1] + .25f*inc[j+1] + .5f*inc[j];
+      }
+#endif
+   } while (++c<CC);
+   pitch_downsample_filter(pitch_buf, len, arch);
    /* Don't search for the fir last 1.5 octave of the range because
       there's too many false-positives due to short-term correlation */
    pitch_search(pitch_buf+(max_period>>1), pitch_buf, N,
@@ -1483,7 +1536,7 @@ static int run_prefilter(CELTEncoder *st, celt_sig *in, celt_sig *prefilter_mem,
       }
       gain1 = QCONST16(.75f, 15);
    } else if (enabled && complexity >= 5) {
-      gain1 = find_prefilter_pitch(pre, CC, N, max_period, min_period,
+      gain1 = find_prefilter_pitch(prefilter_mem, in, overlap, CC, N, max_period, min_period,
             st->prefilter_period, st->prefilter_gain, &pitch_index, st->arch);
       if (pitch_index > max_period-QEXT_SCALE(2))
          pitch_index = max_period-QEXT_SCALE(2);
