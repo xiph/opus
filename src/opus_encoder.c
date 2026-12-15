@@ -1934,6 +1934,7 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
     int curr_bandwidth;
     int delay_compensation;
     int total_buffer;
+    int need_prefill;
     opus_int activity = VAD_NO_DECISION;
     VARDECL(opus_res, pcm_buf);
     VARDECL(opus_res, tmp_prefill);
@@ -2353,9 +2354,10 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
         celt_encoder_ctl(celt_enc, CELT_SET_PREDICTION(celt_pred));
     }
 
-    ALLOC(tmp_prefill, st->channels*st->Fs/400, opus_res);
-    if (st->mode != MODE_SILK_ONLY && st->mode != st->prev_mode && st->prev_mode > 0
-          && st->application != OPUS_APPLICATION_RESTRICTED_CELT)
+    need_prefill = st->mode != MODE_SILK_ONLY && st->mode != st->prev_mode && st->prev_mode > 0
+          && st->application != OPUS_APPLICATION_RESTRICTED_CELT;
+    ALLOC(tmp_prefill, need_prefill ? st->channels*st->Fs/400 : ALLOC_NONE, opus_res);
+    if (need_prefill)
     {
        OPUS_COPY(tmp_prefill, &st->delay_buffer[(st->encoder_buffer-total_buffer-st->Fs/400)*st->channels], st->channels*st->Fs/400);
     }
@@ -2527,7 +2529,7 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
             celt_encoder_ctl(celt_enc, OPUS_SET_BITRATE(celt_bitrate));
         }
 #endif
-        if (st->mode != st->prev_mode && st->prev_mode > 0 && st->application != OPUS_APPLICATION_RESTRICTED_CELT)
+        if (need_prefill)
         {
            unsigned char dummy[2];
            celt_encoder_ctl(celt_enc, OPUS_RESET_STATE);
