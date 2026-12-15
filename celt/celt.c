@@ -207,12 +207,12 @@ static void comb_filter_qext(opus_val32 *y, opus_val32 *x, int T0, int T1, int N
    int N2;
    int overlap2;
    SAVE_STACK;
-   /* Using ALLOC() instead of a regular stack allocation to minimize real stack use when using the pseudostack.
-      This is useful on some embedded systems. */
-   ALLOC(mem_buf, COMBFILTER_MAXPERIOD+960, opus_val32);
-   ALLOC(buf, COMBFILTER_MAXPERIOD+960, opus_val32);
    N2 = N/2;
    overlap2=overlap/2;
+   /* Using ALLOC() instead of a regular stack allocation to minimize real stack use when using the pseudostack.
+      This is useful on some embedded systems. */
+   ALLOC(mem_buf, COMBFILTER_MAXPERIOD+N2, opus_val32);
+   ALLOC(buf, x==y ? ALLOC_NONE : N2, opus_val32);
    /* At 96 kHz, we double the period and the spacing between taps, which is equivalent
       to creating a mirror image of the filter around 24 kHz. It also means we can process
       the even and odd samples completely independently. */
@@ -223,7 +223,6 @@ static void comb_filter_qext(opus_val32 *y, opus_val32 *x, int T0, int T1, int N
       if (x==y) {
          yptr = mem_buf+COMBFILTER_MAXPERIOD;
       } else {
-         for (i=0;i<N2;i++) buf[i] = y[2*i+s];
          yptr = buf;
       }
       comb_filter(yptr, mem_buf+COMBFILTER_MAXPERIOD, T0, T1, N2, g0, g1, tapset0, tapset1, new_window, overlap2, arch, 1);
@@ -247,6 +246,13 @@ void comb_filter(opus_val32 *y, opus_val32 *x, int T0, int T1, int N,
          {QCONST16(0.3066406250f, 15), QCONST16(0.2170410156f, 15), QCONST16(0.1296386719f, 15)},
          {QCONST16(0.4638671875f, 15), QCONST16(0.2680664062f, 15), QCONST16(0.f, 15)},
          {QCONST16(0.7998046875f, 15), QCONST16(0.1000976562f, 15), QCONST16(0.f, 15)}};
+   if (g0==0 && g1==0)
+   {
+      /* OPT: Happens to work without the OPUS_MOVE(), but only because the current encoder already copies x to y */
+      if (x!=y)
+         OPUS_MOVE(y, x, N);
+      return;
+   }
 #ifdef ENABLE_QEXT
    /* The 96 kHz modes double the history buffers and halve the period, which
       is what the mirrored filter expects. */
@@ -255,13 +261,6 @@ void comb_filter(opus_val32 *y, opus_val32 *x, int T0, int T1, int N,
       return;
    }
 #endif
-   if (g0==0 && g1==0)
-   {
-      /* OPT: Happens to work without the OPUS_MOVE(), but only because the current encoder already copies x to y */
-      if (x!=y)
-         OPUS_MOVE(y, x, N);
-      return;
-   }
    /* When the gain is zero, T0 and/or T1 is set to zero. We need
       to have then be at least 2 to avoid processing garbage data. */
    T0 = IMAX(T0, COMBFILTER_MINPERIOD);
