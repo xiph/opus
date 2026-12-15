@@ -50,6 +50,8 @@
 # include "arm/pitch_arm.h"
 #endif
 
+void pitch_downsample_filter(opus_val16 * OPUS_RESTRICT x_lp, int len, int arch);
+
 void pitch_downsample(celt_sig * OPUS_RESTRICT x[], opus_val16 * OPUS_RESTRICT x_lp,
       int len, int C, int factor, int arch);
 
