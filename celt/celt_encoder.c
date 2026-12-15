@@ -1402,6 +1402,29 @@ static opus_val16 tone_detect(const celt_sig *in, int CC, int N, opus_val32 *ton
    return freq;
 }
 
+static opus_val16 find_prefilter_pitch(celt_sig *pre[2], int CC, int N,
+      int max_period, int min_period, int prev_period, opus_val16 prev_gain,
+      int *pitch_index, int arch)
+{
+   opus_val16 gain;
+   VARDECL(opus_val16, pitch_buf);
+   SAVE_STACK;
+   ALLOC(pitch_buf, (max_period+N)>>1, opus_val16);
+
+   pitch_downsample(pre, pitch_buf, (max_period+N)>>1, CC, 2, arch);
+   /* Don't search for the fir last 1.5 octave of the range because
+      there's too many false-positives due to short-term correlation */
+   pitch_search(pitch_buf+(max_period>>1), pitch_buf, N,
+         max_period-3*min_period, pitch_index,
+         arch);
+   *pitch_index = max_period-*pitch_index;
+
+   gain = remove_doubling(pitch_buf, max_period, min_period,
+         N, pitch_index, prev_period, prev_gain, arch);
+   RESTORE_STACK;
+   return gain;
+}
+
 static int run_prefilter(CELTEncoder *st, celt_sig *in, celt_sig *prefilter_mem, int CC, int N,
       int prefilter_tapset, int *pitch, opus_val16 *gain, int *qgain, int enabled, int complexity, opus_val16 tf_estimate,
       int nbAvailableBytes, AnalysisInfo *analysis, opus_val16 tone_freq, opus_val32 toneishness ARG_QEXT(int qext_scale))
@@ -1460,19 +1483,8 @@ static int run_prefilter(CELTEncoder *st, celt_sig *in, celt_sig *prefilter_mem,
       }
       gain1 = QCONST16(.75f, 15);
    } else if (enabled && complexity >= 5) {
-      VARDECL(opus_val16, pitch_buf);
-      ALLOC(pitch_buf, (max_period+N)>>1, opus_val16);
-
-      pitch_downsample(pre, pitch_buf, (max_period+N)>>1, CC, 2, st->arch);
-      /* Don't search for the fir last 1.5 octave of the range because
-         there's too many false-positives due to short-term correlation */
-      pitch_search(pitch_buf+(max_period>>1), pitch_buf, N,
-            max_period-3*min_period, &pitch_index,
-            st->arch);
-      pitch_index = max_period-pitch_index;
-
-      gain1 = remove_doubling(pitch_buf, max_period, min_period,
-            N, &pitch_index, st->prefilter_period, st->prefilter_gain, st->arch);
+      gain1 = find_prefilter_pitch(pre, CC, N, max_period, min_period,
+            st->prefilter_period, st->prefilter_gain, &pitch_index, st->arch);
       if (pitch_index > max_period-QEXT_SCALE(2))
          pitch_index = max_period-QEXT_SCALE(2);
 #ifdef ENABLE_QEXT
