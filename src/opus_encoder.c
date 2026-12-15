@@ -2015,7 +2015,7 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
 
     ec_enc_init(&enc, data, orig_max_data_bytes-1);
 
-#if defined(ENABLE_QEXT) && defined(FIXED_POINT) && !defined(RESYNTH)
+#if defined(ENABLE_QEXT) && !defined(RESYNTH)
     /* The copy is only needed when something modifies the input: delay
        compensation, the high-pass or DC rejection filter (the latter is off
        with QEXT), SILK or hybrid mode, or one of the two fades below.
@@ -2026,6 +2026,17 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
           || st->prev_HB_gain < Q15ONE
           || (!st->energy_masking && st->channels == 2
                 && (st->hybrid_stereo_width_Q14 < (1 << 14) || equiv_rate <= 32000));
+# ifndef FIXED_POINT
+    /* The sanity check on float input zeroes anything suspicious, which needs
+       the copy. Run the check on the input instead, and only copy if it fails. */
+    if (!need_pcm_buf && float_api)
+    {
+       opus_val32 sum;
+       sum = celt_inner_prod(pcm, pcm, frame_size*st->channels, st->arch);
+       if (!(sum < 1e9f) || celt_isnan(sum))
+          need_pcm_buf = 1;
+    }
+# endif
 #else
     need_pcm_buf = 1;
 #endif
@@ -2078,7 +2089,7 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
        dc_reject(pcm, 3, &pcm_buf[total_buffer*st->channels], st->hp_mem, frame_size, st->channels, st->Fs);
     }
 #ifndef FIXED_POINT
-    if (float_api)
+    if (float_api && need_pcm_buf)
     {
        opus_val32 sum;
        sum = celt_inner_prod(&pcm_buf[total_buffer*st->channels], &pcm_buf[total_buffer*st->channels], frame_size*st->channels, st->arch);
@@ -2099,7 +2110,7 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
     if ( st->dred_duration > 0 && st->dred_encoder.loaded ) {
         int frame_size_400Hz;
         /* DRED Encoder */
-        dred_compute_latents( &st->dred_encoder, &pcm_buf[total_buffer*st->channels], frame_size, total_buffer, st->arch );
+        dred_compute_latents( &st->dred_encoder, &pcm_in[total_buffer*st->channels], frame_size, total_buffer, st->arch );
         frame_size_400Hz = frame_size*400/st->Fs;
         OPUS_MOVE(&st->activity_mem[frame_size_400Hz], st->activity_mem, 4*DRED_MAX_FRAMES-frame_size_400Hz);
         for (i=0;i<frame_size_400Hz;i++)
