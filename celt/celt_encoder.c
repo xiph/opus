@@ -1483,8 +1483,8 @@ static int run_prefilter(CELTEncoder *st, celt_sig *in, celt_sig *prefilter_mem,
       int nbAvailableBytes, AnalysisInfo *analysis, opus_val16 tone_freq, opus_val32 toneishness ARG_QEXT(int qext_scale))
 {
    int c;
-   VARDECL(celt_sig, _pre);
-   celt_sig *pre[2];
+   VARDECL(celt_sig, pre);
+   VARDECL(celt_sig, cancel);
    const CELTMode *mode;
    int pitch_index;
    opus_val16 gain1;
@@ -1501,16 +1501,6 @@ static int run_prefilter(CELTEncoder *st, celt_sig *in, celt_sig *prefilter_mem,
    min_period = QEXT_SCALE(COMBFILTER_MINPERIOD);
    mode = st->mode;
    overlap = mode->overlap;
-   ALLOC(_pre, CC*(N+max_period), celt_sig);
-
-   pre[0] = _pre;
-   pre[1] = _pre + (N+max_period);
-
-
-   c=0; do {
-      OPUS_COPY(pre[c], prefilter_mem+c*max_period, max_period);
-      OPUS_COPY(pre[c]+max_period, in+c*(N+overlap)+overlap, N);
-   } while (++c<CC);
 
    /* If we detect that the signal is dominated by a single tone, don't rely on the standard pitch
       estimator, as it can become unreliable. */
@@ -1605,21 +1595,35 @@ static int run_prefilter(CELTEncoder *st, celt_sig *in, celt_sig *prefilter_mem,
    }
    /*printf("%d %f\n", pitch_index, gain1);*/
 
+   /* The history is at least one frame long, so once updated it holds a copy
+      of the unfiltered input. */
+   celt_assert(N <= max_period);
+   ALLOC(pre, max_period+N, celt_sig);
+   ALLOC(cancel, CC*overlap, celt_sig);
    c=0; do {
       int i;
       int offset = mode->shortMdctSize-overlap;
+      /* One channel at a time: history followed by the unfiltered input. */
+      OPUS_COPY(pre, prefilter_mem+c*max_period, max_period);
+      OPUS_COPY(pre+max_period, in+c*(N+overlap)+overlap, N);
+      OPUS_COPY(prefilter_mem+c*max_period, pre+N, max_period);
       st->prefilter_period=IMAX(st->prefilter_period, COMBFILTER_MINPERIOD);
       OPUS_COPY(in+c*(N+overlap), st->in_mem+c*(overlap), overlap);
       for (i=0;i<N;i++) before[c] += ABS32(SHR32(in[c*(N+overlap)+overlap+i], 12));
       if (offset)
-         comb_filter(in+c*(N+overlap)+overlap, pre[c]+max_period,
+         comb_filter(in+c*(N+overlap)+overlap, pre+max_period,
                st->prefilter_period, st->prefilter_period, offset, -st->prefilter_gain, -st->prefilter_gain,
                st->prefilter_tapset, st->prefilter_tapset, NULL, 0, st->arch ARG_QEXT(qext_scale));
 
-      comb_filter(in+c*(N+overlap)+overlap+offset, pre[c]+max_period+offset,
+      comb_filter(in+c*(N+overlap)+overlap+offset, pre+max_period+offset,
             st->prefilter_period, pitch_index, N-offset, -st->prefilter_gain, -gain1,
             st->prefilter_tapset, prefilter_tapset, mode->window, overlap, st->arch ARG_QEXT(qext_scale));
       for (i=0;i<N;i++) after[c] += ABS32(SHR32(in[c*(N+overlap)+overlap+i], 12));
+      /* In case we end up reverting to a gain of zero below, compute that
+         transition now, while we still have this channel's history. */
+      comb_filter(cancel+c*overlap, pre+max_period+offset,
+                  st->prefilter_period, pitch_index, overlap, -st->prefilter_gain, -0,
+                  st->prefilter_tapset, prefilter_tapset, mode->window, overlap, st->arch ARG_QEXT(qext_scale));
    } while (++c<CC);
 
    if (CC==2) {
@@ -1639,10 +1643,8 @@ static int run_prefilter(CELTEncoder *st, celt_sig *in, celt_sig *prefilter_mem,
       c=0; do {
          int offset = mode->shortMdctSize-overlap;
          /* The first samples keep the old filter, as with a new gain of zero. */
-         OPUS_COPY(in+c*(N+overlap)+overlap+offset, pre[c]+max_period+offset, N-offset);
-         comb_filter(in+c*(N+overlap)+overlap+offset, pre[c]+max_period+offset,
-                     st->prefilter_period, pitch_index, overlap, -st->prefilter_gain, -0,
-                     st->prefilter_tapset, prefilter_tapset, mode->window, overlap, st->arch ARG_QEXT(qext_scale));
+         OPUS_COPY(in+c*(N+overlap)+overlap+offset, prefilter_mem+(c+1)*max_period-N+offset, N-offset);
+         OPUS_COPY(in+c*(N+overlap)+overlap+offset, cancel+c*overlap, overlap);
       } while (++c<CC);
       gain1 = 0;
       pf_on = 0;
@@ -1651,14 +1653,6 @@ static int run_prefilter(CELTEncoder *st, celt_sig *in, celt_sig *prefilter_mem,
 
    c=0; do {
       OPUS_COPY(st->in_mem+c*(overlap), in+c*(N+overlap)+N, overlap);
-
-      if (N>max_period)
-      {
-         OPUS_COPY(prefilter_mem+c*max_period, pre[c]+N, max_period);
-      } else {
-         OPUS_MOVE(prefilter_mem+c*max_period, prefilter_mem+c*max_period+N, max_period-N);
-         OPUS_COPY(prefilter_mem+c*max_period+max_period-N, pre[c]+max_period, N);
-      }
    } while (++c<CC);
 
    RESTORE_STACK;
