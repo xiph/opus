@@ -1617,7 +1617,11 @@ void quant_all_bands(int encode, const CELTMode *m, int start, int end,
    int update_lowband = 1;
    int C = Y_ != NULL ? 2 : 1;
    int norm_offset;
+#ifdef ENABLE_QEXT
+   int theta_rdo = encode && Y_!=NULL && !dual_stereo && complexity>=8 && cap != NULL && ext_total_bits == 0;
+#else
    int theta_rdo = encode && Y_!=NULL && !dual_stereo && complexity>=8;
+#endif
 #ifdef RESYNTH
    int resynth = 1;
 #else
@@ -1628,7 +1632,6 @@ void quant_all_bands(int encode, const CELTMode *m, int start, int end,
    int ext_b;
    opus_int32 ext_balance=0;
    opus_int32 ext_tell=0;
-   VARDECL(unsigned char, ext_bytes_save);
 #endif
    SAVE_STACK;
 
@@ -1681,8 +1684,9 @@ void quant_all_bands(int encode, const CELTMode *m, int start, int end,
    ctx.ext_ec = ext_ec;
    ctx.ext_total_bits = ext_total_bits;
    ctx.extra_bands = (cap == NULL);
-   if (ctx.extra_bands || ext_total_bits!=0) theta_rdo = 0;
-   ALLOC(ext_bytes_save, theta_rdo ? QEXT_PACKET_SIZE_CAP : ALLOC_NONE, unsigned char);
+   /* theta RDO is never used together with a QEXT payload, so the RDO only has
+      to save/restore the (empty) extension coder state, not its buffer. */
+   celt_assert(!theta_rdo || ext_ec->storage == 0);
 #endif
    ALLOC(bytes_save, theta_rdo ? 1275 : ALLOC_NONE, unsigned char);
 
@@ -1824,8 +1828,6 @@ void quant_all_bands(int encode, const CELTMode *m, int start, int end,
                unsigned char *bytes_buf;
 #ifdef ENABLE_QEXT
                ec_ctx ext_ec_save, ext_ec_save2;
-               unsigned char *ext_bytes_buf;
-               int ext_nstart_bytes, ext_nend_bytes, ext_save_bytes;
 #endif
                opus_val16 w[2];
                compute_channel_weights(bandE[i], bandE[i+m->nbEBands], w);
@@ -1861,13 +1863,6 @@ void quant_all_bands(int encode, const CELTMode *m, int start, int end,
                bytes_buf = ec_save.buf+nstart_bytes;
                save_bytes = nend_bytes-nstart_bytes;
                OPUS_COPY(bytes_save, bytes_buf, save_bytes);
-#ifdef ENABLE_QEXT
-               ext_nstart_bytes = ext_ec_save.offs;
-               ext_nend_bytes = ext_ec_save.storage;
-               ext_bytes_buf = ext_ec_save.buf!=NULL ? ext_ec_save.buf+ext_nstart_bytes : NULL;
-               ext_save_bytes = ext_nend_bytes-ext_nstart_bytes;
-               if (ext_save_bytes) OPUS_COPY(ext_bytes_save, ext_bytes_buf, ext_save_bytes);
-#endif
                /* Restore */
                *ec = ec_save;
 #ifdef ENABLE_QEXT
@@ -1898,9 +1893,6 @@ void quant_all_bands(int encode, const CELTMode *m, int start, int end,
                   if (!last)
                      OPUS_COPY(norm+M*eBands[i]-norm_offset, norm_save2, N);
                   OPUS_COPY(bytes_buf, bytes_save, save_bytes);
-#ifdef ENABLE_QEXT
-                  if (ext_save_bytes) OPUS_COPY(ext_bytes_buf, ext_bytes_save, ext_save_bytes);
-#endif
                }
             } else {
                ctx.theta_round = 0;
