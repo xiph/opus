@@ -1935,7 +1935,9 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
     int delay_compensation;
     int total_buffer;
     int need_prefill;
+    int need_pcm_buf;
     opus_int activity = VAD_NO_DECISION;
+    const opus_res *pcm_in;
     VARDECL(opus_res, pcm_buf);
     VARDECL(opus_res, tmp_prefill);
     SAVE_STACK;
@@ -2013,8 +2015,24 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
 
     ec_enc_init(&enc, data, orig_max_data_bytes-1);
 
-    ALLOC(pcm_buf, (total_buffer+frame_size)*st->channels, opus_res);
-    OPUS_COPY(pcm_buf, &st->delay_buffer[(st->encoder_buffer-total_buffer)*st->channels], total_buffer*st->channels);
+#if defined(ENABLE_QEXT) && defined(FIXED_POINT) && !defined(RESYNTH)
+    /* The copy is only needed when something modifies the input: delay
+       compensation, the high-pass or DC rejection filter (the latter is off
+       with QEXT), SILK or hybrid mode, or one of the two fades below.
+       With RESYNTH, CELT also writes its output back into its input. */
+    need_pcm_buf = total_buffer > 0 || !st->enable_qext
+          || st->application == OPUS_APPLICATION_VOIP
+          || st->mode != MODE_CELT_ONLY
+          || st->prev_HB_gain < Q15ONE
+          || (!st->energy_masking && st->channels == 2
+                && (st->hybrid_stereo_width_Q14 < (1 << 14) || equiv_rate <= 32000));
+#else
+    need_pcm_buf = 1;
+#endif
+    ALLOC(pcm_buf, need_pcm_buf ? (total_buffer+frame_size)*st->channels : ALLOC_NONE, opus_res);
+    pcm_in = need_pcm_buf ? pcm_buf : pcm;
+    if (need_pcm_buf)
+       OPUS_COPY(pcm_buf, &st->delay_buffer[(st->encoder_buffer-total_buffer)*st->channels], total_buffer*st->channels);
 
     if (st->mode == MODE_CELT_ONLY)
        hp_freq_smth1 = silk_LSHIFT( silk_lin2log( VARIABLE_HP_MIN_CUTOFF_HZ ), 8 );
@@ -2052,7 +2070,9 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
     } else {
 #ifdef ENABLE_QEXT
        /* FIXME: Avoid glitching when we switch qext on/off dynamically. */
-       if (st->enable_qext) OPUS_COPY(&pcm_buf[total_buffer*st->channels], pcm, frame_size*st->channels);
+       if (st->enable_qext) {
+          if (need_pcm_buf) OPUS_COPY(&pcm_buf[total_buffer*st->channels], pcm, frame_size*st->channels);
+       }
        else
 #endif
        dc_reject(pcm, 3, &pcm_buf[total_buffer*st->channels], st->hp_mem, frame_size, st->channels, st->Fs);
@@ -2362,10 +2382,11 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
        OPUS_COPY(tmp_prefill, &st->delay_buffer[(st->encoder_buffer-total_buffer-st->Fs/400)*st->channels], st->channels*st->Fs/400);
     }
 
-    update_delay_buffer(st, pcm_buf, frame_size, total_buffer);
+    update_delay_buffer(st, pcm_in, frame_size, total_buffer);
     /* gain_fade() and stereo_fade() need to be after the buffer copying
        because we don't want any of this to affect the SILK part */
     if( ( st->prev_HB_gain < Q15ONE || HB_gain < Q15ONE ) && celt_mode != NULL ) {
+       celt_assert(need_pcm_buf);
        gain_fade(pcm_buf, pcm_buf,
              st->prev_HB_gain, HB_gain, celt_mode->overlap, frame_size, st->channels, celt_mode->window, st->Fs);
     }
@@ -2394,6 +2415,7 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
 #endif
             if ( celt_mode != NULL )
             {
+                celt_assert(need_pcm_buf);
                 stereo_fade(pcm_buf, pcm_buf, g1, g2, celt_mode->overlap,
                      frame_size, st->channels, celt_mode->window, st->Fs);
             }
@@ -2544,7 +2566,7 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
 #ifdef ENABLE_QEXT
            if (st->mode == MODE_CELT_ONLY) celt_encoder_ctl(celt_enc, OPUS_SET_QEXT(st->enable_qext));
 #endif
-           ret = celt_encode_with_ec(celt_enc, pcm_buf, frame_size, NULL, nb_compr_bytes, &enc);
+           ret = celt_encode_with_ec(celt_enc, pcm_in, frame_size, NULL, nb_compr_bytes, &enc);
 #ifdef ENABLE_QEXT
            celt_encoder_ctl(celt_enc, OPUS_SET_QEXT(0));
 #endif
