@@ -1608,6 +1608,8 @@ void quant_all_bands(int encode, const CELTMode *m, int start, int end,
    VARDECL(celt_norm, norm_save2);
    VARDECL(unsigned char, bytes_save);
    int resynth_alloc;
+   int max_width;
+   int own_scratch;
    celt_norm *lowband_scratch;
    int B;
    int M;
@@ -1639,15 +1641,21 @@ void quant_all_bands(int encode, const CELTMode *m, int start, int end,
    norm = _norm;
    norm2 = norm + M*eBands[m->nbEBands-1]-norm_offset;
 
-   /* For decoding, we can use the last band as scratch space because we don't need that
-      scratch space for the last band and we don't care about the data there until we're
-      decoding the last band. */
+   /* The buffers below have to hold the widest band, which is not always the
+      last one (see qext_eBands_180[]). */
+   max_width = 0;
+   for (i=0;i<m->nbEBands;i++)
+      max_width = IMAX(max_width, eBands[i+1]-eBands[i]);
    if (encode && resynth)
-      resynth_alloc = M*(eBands[m->nbEBands]-eBands[m->nbEBands-1]);
+      resynth_alloc = M*max_width;
    else
       resynth_alloc = ALLOC_NONE;
-   ALLOC(_lowband_scratch, resynth_alloc, celt_norm);
-   if (encode && resynth)
+   /* For decoding, we can use the last band as scratch space because we don't need that
+      scratch space for the last band and we don't care about the data there until we're
+      decoding the last band. That only works if the last band is the widest. */
+   own_scratch = resynth && (encode || eBands[m->effEBands]-eBands[m->effEBands-1] < max_width);
+   ALLOC(_lowband_scratch, own_scratch ? M*max_width : ALLOC_NONE, celt_norm);
+   if (own_scratch)
       lowband_scratch = _lowband_scratch;
    else
       lowband_scratch = X_+M*eBands[m->effEBands-1];
