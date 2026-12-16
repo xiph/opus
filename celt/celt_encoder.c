@@ -1573,7 +1573,8 @@ static int run_prefilter(CELTEncoder *st, celt_sig *in, celt_sig *prefilter_mem,
    if (cancel_pitch) {
       c=0; do {
          int offset = mode->shortMdctSize-overlap;
-         OPUS_COPY(in+c*(N+overlap)+overlap, pre[c]+max_period, N);
+         /* The first samples keep the old filter, as with a new gain of zero. */
+         OPUS_COPY(in+c*(N+overlap)+overlap+offset, pre[c]+max_period+offset, N-offset);
          comb_filter(in+c*(N+overlap)+overlap+offset, pre[c]+max_period+offset,
                      st->prefilter_period, pitch_index, overlap, -st->prefilter_gain, -0,
                      st->prefilter_tapset, prefilter_tapset, mode->window, overlap, st->arch ARG_QEXT(qext_scale));
