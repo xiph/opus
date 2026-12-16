@@ -131,7 +131,8 @@ void clt_mdct_forward_c(const mdct_lookup *l, kiss_fft_scalar *in, kiss_fft_scal
 {
    int i;
    int N, N2, N4;
-   VARDECL(kiss_fft_scalar, f);
+   kiss_fft_scalar *f;
+   VARDECL(kiss_fft_scalar, f_buf);
    VARDECL(kiss_fft_cpx, f2);
    const kiss_fft_state *st = l->kfft[shift];
    const kiss_twiddle_scalar *trig;
@@ -156,8 +157,12 @@ void clt_mdct_forward_c(const mdct_lookup *l, kiss_fft_scalar *in, kiss_fft_scal
    N2 = N>>1;
    N4 = N>>2;
 
-   ALLOC(f, N2, kiss_fft_scalar);
+   /* The output isn't written before the post-rotation, at which point the
+      folded input is no longer needed. With a stride of one they are the same
+      size, so fold into the output buffer instead of allocating. */
+   ALLOC(f_buf, stride==1 ? ALLOC_NONE : N2, kiss_fft_scalar);
    ALLOC(f2, N4, kiss_fft_cpx);
+   f = stride==1 ? out : f_buf;
 
    /* Consider the input to be composed of four blocks: [a, b, c, d] */
    /* Window, shuffle, fold */
