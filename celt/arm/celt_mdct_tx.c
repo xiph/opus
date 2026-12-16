@@ -54,7 +54,7 @@
  * to the stack and pointed at stack scratch instead (a few dozen bytes).
  *
  * Sizes whose tables are not baked (or are compiled out) fall back to the
- * C path. The forward MDCT is not ported yet and always uses the C path.
+ * C path. On presumed-NEON builds the forward MDCT uses the PFA FFT wrapper.
  */
 
 #ifdef HAVE_CONFIG_H
