@@ -2018,14 +2018,13 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
 #if defined(ENABLE_QEXT) && !defined(RESYNTH)
     /* The copy is only needed when something modifies the input: delay
        compensation, the high-pass or DC rejection filter (the latter is off
-       with QEXT), SILK or hybrid mode, or one of the two fades below.
+       with QEXT), SILK or hybrid mode, or the gain fade below. The stereo
+       width reduction is not applied without the copy (see below).
        With RESYNTH, CELT also writes its output back into its input. */
     need_pcm_buf = total_buffer > 0 || !st->enable_qext
           || st->application == OPUS_APPLICATION_VOIP
           || st->mode != MODE_CELT_ONLY
-          || st->prev_HB_gain < Q15ONE
-          || (!st->energy_masking && st->channels == 2
-                && (st->hybrid_stereo_width_Q14 < (1 << 14) || equiv_rate <= 32000));
+          || st->prev_HB_gain < Q15ONE;
 # ifndef FIXED_POINT
     /* The sanity check on float input zeroes anything suspicious, which needs
        the copy. Run the check on the input instead, and only copy if it fails. */
@@ -2410,6 +2409,14 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
           st->silk_mode.stereoWidth_Q14 = 0;
        else
           st->silk_mode.stereoWidth_Q14 = 16384 - 2048*(opus_int32)(32000-equiv_rate)/(equiv_rate-14000);
+    }
+    /* Reducing the stereo width modifies the input, so we don't do it when
+       working without a copy. FIXME: The width jumps back to full if we get
+       here (e.g. QEXT gets enabled) while it was being reduced. */
+    if (!need_pcm_buf)
+    {
+       st->silk_mode.stereoWidth_Q14 = 16384;
+       st->hybrid_stereo_width_Q14 = 1 << 14;
     }
     if( !st->energy_masking && st->channels == 2 ) {
         /* Apply stereo width reduction (at low bitrates) */
