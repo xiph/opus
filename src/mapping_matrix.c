@@ -45,7 +45,7 @@ opus_int32 mapping_matrix_get_size(int rows, int cols)
    * Additionally, the total cell count must be <= 65004 octets in order
    * for the matrix to be stored in an OGG header.
    */
-  if (rows > 255 || cols > 255)
+  if (rows < 1 || cols < 1 || rows > 255 || cols > 255)
       return 0;
   size = rows * (opus_int32)cols * sizeof(opus_int16);
   if (size > 65004)
