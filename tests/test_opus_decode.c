@@ -398,6 +398,65 @@ int test_decoder_code0(int no_fuzz)
    return 0;
 }
 
+/* The decoder gain must scale the output by the same factor everywhere,
+   including where the decoder cross-fades between SILK and CELT. */
+#define GAIN_TEST_FRAME 960
+void test_decoder_gain(void)
+{
+   static const int applications[2]={OPUS_APPLICATION_RESTRICTED_SILK, OPUS_APPLICATION_RESTRICTED_LOWDELAY};
+   OpusEncoder *enc[2];
+   OpusDecoder *dec, *dec_gain;
+   opus_int16 in[GAIN_TEST_FRAME], out[GAIN_TEST_FRAME], out_gain[GAIN_TEST_FRAME];
+   unsigned char packet[1276];
+   int i, j, err;
+   fprintf(stdout,"  Testing decoder gain across mode transitions... ");
+   for(i=0;i<2;i++)
+   {
+      enc[i]=opus_encoder_create(48000, 1, applications[i], &err);
+      if(err!=OPUS_OK || enc[i]==NULL)test_failed();
+      if(opus_encoder_ctl(enc[i], OPUS_SET_BITRATE(32000))!=OPUS_OK)test_failed();
+   }
+   dec=opus_decoder_create(48000, 1, &err);
+   if(err!=OPUS_OK || dec==NULL)test_failed();
+   dec_gain=opus_decoder_create(48000, 1, &err);
+   if(err!=OPUS_OK || dec_gain==NULL)test_failed();
+   /* 6.02 dB in Q8, i.e. a factor of 2 */
+   if(opus_decoder_ctl(dec_gain, OPUS_SET_GAIN(1541))!=OPUS_OK)test_failed();
+   for(i=0;i<40;i++)
+   {
+      int len=0;
+      /* 200 Hz square wave */
+      for(j=0;j<GAIN_TEST_FRAME;j++)in[j]=j%240<120?4000:-4000;
+      for(j=0;j<2;j++)
+      {
+         /* Keep both encoders running, but only use one of the packets */
+         unsigned char tmp[1276];
+         int ret=opus_encode(enc[j], in, GAIN_TEST_FRAME, tmp, sizeof(tmp));
+         if(ret<=0)test_failed();
+         if(j==((i/5)&1))
+         {
+            len=ret;
+            memcpy(packet, tmp, len);
+         }
+      }
+      if(opus_decode(dec, packet, len, out, GAIN_TEST_FRAME, 0)!=GAIN_TEST_FRAME)test_failed();
+      if(opus_decode(dec_gain, packet, len, out_gain, GAIN_TEST_FRAME, 0)!=GAIN_TEST_FRAME)test_failed();
+      for(j=0;j<GAIN_TEST_FRAME;j++)
+      {
+         if(abs(out_gain[j]-2*out[j])>16)
+         {
+            fprintf(stderr,"Frame %d sample %d: expected %d with gain, got %d\n", i, j, 2*out[j], out_gain[j]);
+            test_failed();
+         }
+      }
+   }
+   opus_encoder_destroy(enc[0]);
+   opus_encoder_destroy(enc[1]);
+   opus_decoder_destroy(dec);
+   opus_decoder_destroy(dec_gain);
+   fprintf(stdout,"OK.\n");
+}
+
 #ifndef DISABLE_FLOAT_API
 void test_soft_clip(void)
 {
@@ -473,6 +532,7 @@ int main(int _argc, char **_argv)
      into the decoders. This is helpful because garbage data
      may cause the decoders to clip, which angers CLANG IOC.*/
    test_decoder_code0(getenv("TEST_OPUS_NOFUZZ")!=NULL);
+   test_decoder_gain();
 #ifndef DISABLE_FLOAT_API
    test_soft_clip();
 #endif
