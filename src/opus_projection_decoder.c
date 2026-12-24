@@ -131,6 +131,10 @@ opus_int32 opus_projection_decoder_get_size(int channels, int streams,
   opus_int32 matrix_size;
   opus_int32 decoder_size;
 
+  if (channels < 1 || channels > 255 || streams < 1 ||
+      coupled_streams < 0 || coupled_streams > streams ||
+      streams > 255 - coupled_streams)
+    return 0;
   matrix_size =
     mapping_matrix_get_size(streams + coupled_streams, channels);
   if (!matrix_size)
@@ -154,6 +158,13 @@ int opus_projection_decoder_init(OpusProjectionDecoder *st, opus_int32 Fs,
   VARDECL(opus_int16, buf);
   ALLOC_STACK;
 
+  if (channels < 1 || channels > 255 || streams < 1 ||
+      coupled_streams < 0 || coupled_streams > streams ||
+      streams > 255 - coupled_streams)
+  {
+    RESTORE_STACK;
+    return OPUS_BAD_ARG;
+  }
   /* Verify supplied matrix size. */
   nb_input_streams = streams + coupled_streams;
   expected_matrix_size = nb_input_streams * channels * sizeof(opus_int16);

@@ -121,6 +121,16 @@ void test_simple_matrix(void)
   if (!simple_matrix_size)
     test_failed();
 
+  /* Negative/zero/oversize dimensions must give no size, not a
+     negative size or signed overflow. */
+  if (mapping_matrix_get_size(1, -100) != 0 ||
+      mapping_matrix_get_size(-1, 4) != 0 ||
+      mapping_matrix_get_size(0, 4) != 0 ||
+      opus_projection_decoder_get_size(-100, 1, 0) != 0 ||
+      opus_projection_decoder_get_size(0, 1, 0) != 0 ||
+      opus_projection_decoder_get_size(2, 0, 0) != 0)
+    test_failed();
+
   simple_matrix = (MappingMatrix *)opus_alloc(simple_matrix_size);
   mapping_matrix_init(simple_matrix, simple_matrix_params.rows,
     simple_matrix_params.cols, simple_matrix_params.gain, simple_matrix_data,

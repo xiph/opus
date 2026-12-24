@@ -385,7 +385,8 @@ opus_int32 opus_multistream_encoder_get_size(int nb_streams, int nb_coupled_stre
    int coupled_size;
    int mono_size;
 
-   if(nb_streams<1||nb_coupled_streams>nb_streams||nb_coupled_streams<0)return 0;
+   if(nb_streams<1||nb_coupled_streams>nb_streams||nb_coupled_streams<0
+      ||nb_streams>255-nb_coupled_streams)return 0;
    coupled_size = opus_encoder_get_size(2);
    mono_size = opus_encoder_get_size(1);
    return align(sizeof(OpusMSEncoder))
