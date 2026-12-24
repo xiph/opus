@@ -1107,10 +1107,10 @@ static void celt_decode_lost(CELTDecoder * OPUS_RESTRICT st, int N, int LM
                celt_sig x1 = SUB32(MULT16_32_Q15(w2, etmp[overlap-1-i]),
                      MULT16_32_Q15(w1, etmp[i]));
                buf[decode_buffer_size-N+i] = SATURATE(
-                     SUB32(MULT16_32_Q15(w2, x2), MULT16_32_Q15(w1, x1)),
+                     SUB32_ovflw(MULT16_32_Q15(w2, x2), MULT16_32_Q15(w1, x1)),
                      SIG_SAT);
                buf[decode_buffer_size-N+overlap-1-i] = SATURATE(
-                     ADD32(MULT16_32_Q15(w1, x2), MULT16_32_Q15(w2, x1)),
+                     ADD32_ovflw(MULT16_32_Q15(w1, x2), MULT16_32_Q15(w2, x1)),
                      SIG_SAT);
             }
             comb_filter(buf+decode_buffer_size-N, buf+decode_buffer_size-N,
