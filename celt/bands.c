@@ -487,29 +487,27 @@ int spreading_decision(const CELTMode *m, const celt_norm *X, int *average,
       for (i=0;i<end;i++)
       {
          int j, N, tmp=0;
-         int tcount[3] = {0,0,0};
+         int tcount0=0, tcount1=0, tcount2=0;
          const celt_norm * OPUS_RESTRICT x = X+M*eBands[i]+c*N0;
          N = M*(eBands[i+1]-eBands[i]);
          if (N<=8)
             continue;
-         /* Compute rough CDF of |x[j]| */
+         /* Compute rough CDF of |x[j]|. The comparisons are data-dependent, so
+            sum their results instead of branching on them. */
          for (j=0;j<N;j++)
          {
             opus_val32 x2N; /* Q13 */
 
             x2N = MULT16_16(MULT16_16_Q15(SHR32(x[j], NORM_SHIFT-14), SHR32(x[j], NORM_SHIFT-14)), N);
-            if (x2N < QCONST16(0.25f,13))
-               tcount[0]++;
-            if (x2N < QCONST16(0.0625f,13))
-               tcount[1]++;
-            if (x2N < QCONST16(0.015625f,13))
-               tcount[2]++;
+            tcount0 += x2N < QCONST16(0.25f,13);
+            tcount1 += x2N < QCONST16(0.0625f,13);
+            tcount2 += x2N < QCONST16(0.015625f,13);
          }
 
          /* Only include four last bands (8 kHz and up) */
          if (i>m->nbEBands-4)
-            hf_sum += celt_udiv(32*(tcount[1]+tcount[0]), N);
-         tmp = (2*tcount[2] >= N) + (2*tcount[1] >= N) + (2*tcount[0] >= N);
+            hf_sum += celt_udiv(32*(tcount1+tcount0), N);
+         tmp = (2*tcount2 >= N) + (2*tcount1 >= N) + (2*tcount0 >= N);
          sum += tmp*spread_weight[i];
          nbBands+=spread_weight[i];
       }
