@@ -668,6 +668,26 @@ static int opus_decode_frame(OpusDecoder *st, const unsigned char *data,
       smooth_fade(redundant_audio+st->channels*F2_5, pcm+st->channels*F2_5,
                   pcm+st->channels*F2_5, F2_5, st->channels, window, st->Fs);
    }
+   /* pcm_transition comes from a recursive call that has already applied the
+      gain, so this has to be done before mixing it in. */
+   if(st->decode_gain)
+   {
+      opus_val32 gain;
+      gain = celt_exp2(MULT16_16_P15(QCONST16(6.48814081e-4f, 25), st->decode_gain));
+      for (i=0;i<frame_size*st->channels;i++)
+      {
+         opus_val32 x;
+#ifdef ENABLE_RES24
+         x = MULT32_32_Q16(pcm[i],gain);
+         /* Same headroom as the rest of the fixed-point pipeline. */
+         pcm[i] = SATURATE(x, SIG_SAT>>(SIG_SHIFT-RES_SHIFT));
+#else
+         x = MULT16_32_P16(pcm[i],gain);
+         pcm[i] = SATURATE(x, 32767);
+#endif
+      }
+   }
+
    if (transition)
    {
       if (audiosize >= F5)
@@ -686,24 +706,6 @@ static int opus_decode_frame(OpusDecoder *st, const unsigned char *data,
          smooth_fade(pcm_transition, pcm,
                      pcm, F2_5,
                      st->channels, window, st->Fs);
-      }
-   }
-
-   if(st->decode_gain)
-   {
-      opus_val32 gain;
-      gain = celt_exp2(MULT16_16_P15(QCONST16(6.48814081e-4f, 25), st->decode_gain));
-      for (i=0;i<frame_size*st->channels;i++)
-      {
-         opus_val32 x;
-#ifdef ENABLE_RES24
-         x = MULT32_32_Q16(pcm[i],gain);
-         /* Same headroom as the rest of the fixed-point pipeline. */
-         pcm[i] = SATURATE(x, SIG_SAT>>(SIG_SHIFT-RES_SHIFT));
-#else
-         x = MULT16_32_P16(pcm[i],gain);
-         pcm[i] = SATURATE(x, 32767);
-#endif
       }
    }
 
