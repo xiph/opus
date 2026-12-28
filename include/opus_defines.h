@@ -271,14 +271,25 @@ extern "C" {
   * @{
   */
 
-/** Configures the encoder's computational complexity.
+/** Configures the encoder or decoder's computational complexity.
   * The supported range is 0-10 inclusive with 10 representing the highest complexity.
+  *
+  * The decoder defaults to 0. If built with Deep PLC support, complexity 5 or
+  * higher enables the neural packet loss concealment path for SILK.
+  * If built with OSCE support, complexity 6 or higher selects LACE (if included),
+  * and complexity 7 or higher selects NoLACE instead (if included).
+  * LACE and NoLACE require loaded enhancement models and currently operate on
+  * internal 20 ms SILK frames at 16 kHz. This is a frame requirement, not a
+  * packet duration requirement: a longer packet may contain multiple eligible
+  * frames. A successful complexity setting does not imply that enhancement
+  * will be applied to every decoded frame.
   * @see OPUS_GET_COMPLEXITY
+  * @see OPUS_SET_OSCE_BWE
   * @param[in] x <tt>opus_int32</tt>: Allowed values: 0-10, inclusive.
   *
   * @hideinitializer */
 #define OPUS_SET_COMPLEXITY(x) OPUS_SET_COMPLEXITY_REQUEST, opus_check_int(x)
-/** Gets the encoder's complexity configuration.
+/** Gets the encoder or decoder's complexity configuration.
   * @see OPUS_SET_COMPLEXITY
   * @param[out] x <tt>opus_int32 *</tt>: Returns a value in the range 0-10,
   *                                      inclusive.
@@ -817,6 +828,12 @@ extern "C" {
 #define OPUS_GET_PITCH(x) OPUS_GET_PITCH_REQUEST, opus_check_int_ptr(x)
 
 /** Enables blind bandwidth extension for wideband signals if decoding sampling rate is 48 kHz.
+  * This is available in builds with OSCE bandwidth extension support and
+  * requires loaded OSCE models. For coded audio, extension is selected for
+  * SILK-only signals with a 16 kHz internal sample rate when decoder complexity
+  * is at least 4. Unlike LACE and NoLACE, this separate extension supports
+  * internal 10 ms as well as 20 ms frames.
+  * @see OPUS_SET_COMPLEXITY
   * @param[in] x <tt>opus_int32 </tt>: 1 enables bandwidth extension, 0 disables it.
   * The default is 0.
   *
