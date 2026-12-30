@@ -739,6 +739,18 @@ if(BUILD_TESTING AND NOT BUILD_SHARED_LIBS)
            -DCMAKE_SYSTEM_NAME=${CMAKE_SYSTEM_NAME}
            -P "${PROJECT_SOURCE_DIR}/cmake/RunTest.cmake")
 
+  add_executable(test_opus_multiframe_switch ${test_opus_multiframe_switch_sources})
+  target_include_directories(test_opus_multiframe_switch
+                            PRIVATE ${CMAKE_CURRENT_BINARY_DIR} celt)
+  target_link_libraries(test_opus_multiframe_switch PRIVATE opus)
+  target_compile_definitions(test_opus_multiframe_switch
+                             PRIVATE OPUS_BUILD
+                                     TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/data")
+  add_test(NAME test_opus_multiframe_switch COMMAND ${CMAKE_COMMAND}
+           -DTEST_EXECUTABLE=$<TARGET_FILE:test_opus_multiframe_switch>
+           -DCMAKE_SYSTEM_NAME=${CMAKE_SYSTEM_NAME}
+           -P "${PROJECT_SOURCE_DIR}/cmake/RunTest.cmake")
+
   add_executable(test_opus_api ${test_opus_api_sources})
   target_include_directories(test_opus_api
                             PRIVATE ${CMAKE_CURRENT_BINARY_DIR} celt)
