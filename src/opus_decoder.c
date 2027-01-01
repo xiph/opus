@@ -1304,8 +1304,10 @@ int opus_packet_get_nb_frames(const unsigned char packet[], opus_int32 len)
       return 2;
    else if (len<2)
       return OPUS_INVALID_PACKET;
-   else
-      return packet[1]&0x3F;
+   else {
+      count = packet[1]&0x3F;
+      return count > 0 ? count : OPUS_INVALID_PACKET;
+   }
 }
 
 int opus_packet_get_nb_samples(const unsigned char packet[], opus_int32 len,

@@ -274,7 +274,7 @@ opus_int32 test_dec_api(void)
      cfgs++;
      for(j=0;j<256;j++) {
        packet[1]=j;
-       if(((packet[0]&3)!=3?l1res[packet[0]&3]:packet[1]&63)!=opus_packet_get_nb_frames(packet,2))test_failed();
+       if(((packet[0]&3)!=3?l1res[packet[0]&3]:((packet[1]&63)!=0?(packet[1]&63):OPUS_INVALID_PACKET))!=opus_packet_get_nb_frames(packet,2))test_failed();
        cfgs++;
      }
    }
