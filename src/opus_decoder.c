@@ -1334,6 +1334,9 @@ int opus_packet_has_lbrr(const unsigned char packet[], opus_int32 len)
    int nb_frames=1;
    int lbrr;
 
+   ret = opus_packet_parse(packet, len, NULL, frames, size, NULL);
+   if (ret <= 0)
+      return ret;
    packet_mode = opus_packet_get_mode(packet);
    if (packet_mode == MODE_CELT_ONLY)
       return 0;
@@ -1341,9 +1344,6 @@ int opus_packet_has_lbrr(const unsigned char packet[], opus_int32 len)
    if (packet_frame_size > 960)
       nb_frames = packet_frame_size/960;
    packet_stream_channels = opus_packet_get_nb_channels(packet);
-   ret = opus_packet_parse(packet, len, NULL, frames, size, NULL);
-   if (ret <= 0)
-      return ret;
    if (size[0] == 0)
       return 0;
    lbrr = (frames[0][0] >> (7-nb_frames)) & 0x1;
