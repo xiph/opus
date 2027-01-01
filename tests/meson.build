@@ -4,6 +4,7 @@ opus_tests = [
   ['test_opus_decode', [], 120],
   ['test_opus_encode', 'opus_encode_regressions.c', 240],
   ['test_opus_extensions', [], 120],
+  ['test_opus_multiframe_switch'],
   ['test_opus_padding'],
   ['test_opus_projection'],
 ]
@@ -33,6 +34,7 @@ foreach t : opus_tests
   exe = executable(test_name, '@0@.c'.format(test_name), extra_srcs,
     include_directories: opus_includes,
     dependencies: [libm, opus_dep],
+    c_args: ['-DTEST_DATA_DIR="@0@/data"'.format(meson.current_source_dir())],
     install: false,
     kwargs: exe_kwargs)
   test(test_name, exe, kwargs: test_kwargs)

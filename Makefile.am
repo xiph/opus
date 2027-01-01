@@ -175,6 +175,7 @@ noinst_PROGRAMS = celt/tests/test_unit_cwrs32 \
                   tests/test_opus_dred \
                   tests/test_opus_encode \
                   tests/test_opus_extensions \
+                  tests/test_opus_multiframe_switch \
                   tests/test_opus_padding \
                   tests/test_opus_projection \
                   trivial_example
@@ -193,6 +194,7 @@ TESTS = celt/tests/test_unit_cwrs32 \
         tests/test_opus_decode \
         tests/test_opus_encode \
         tests/test_opus_extensions \
+        tests/test_opus_multiframe_switch \
         tests/test_opus_padding \
         tests/test_opus_projection
 
@@ -244,6 +246,10 @@ OPUS_OBJ = $(OPUS_SOURCES:.c=.lo)
 
 tests_test_opus_extensions_SOURCES = tests/test_opus_extensions.c tests/test_opus_common.h
 tests_test_opus_extensions_LDADD = $(OPUS_OBJ) $(SILK_OBJ) $(LPCNET_OBJ) $(CELT_OBJ) $(LIBM)
+
+tests_test_opus_multiframe_switch_SOURCES = tests/test_opus_multiframe_switch.c tests/test_opus_common.h
+tests_test_opus_multiframe_switch_CPPFLAGS = $(AM_CPPFLAGS) -DTEST_DATA_DIR='"$(abs_top_srcdir)/tests/data"'
+tests_test_opus_multiframe_switch_LDADD = libopus.la $(LIBM)
 if OPUS_ARM_EXTERNAL_ASM
 tests_test_opus_extensions_LDADD += libarmasm.la
 endif
@@ -391,6 +397,7 @@ EXTRA_DIST = opus.pc.in \
              tests/meson.build \
              doc/meson.build \
              tests/run_vectors.sh \
+             tests/data/multiframe_switch.wav \
              tests/dred_vectors.sh \
              celt/mini_kfft.c \
              celt/arm/meson.build \

@@ -1843,7 +1843,7 @@ opus_int32 opus_encode_native(OpusEncoder *st, const opus_res *pcm, int frame_si
 #ifndef DISABLE_FLOAT_API
                     &analysis_info,
 #endif
-                    is_silence, frame_redundancy, celt_to_silk, prefill,
+                    is_silence, frame_redundancy, celt_to_silk, i==0 ? prefill : 0,
                     equiv_rate, frame_to_celt
               );
           if (tmp_len<0)
