@@ -52,6 +52,7 @@ tests/test_opus_encode
 tests/test_opus_extensions
 tests/test_opus_padding
 tests/test_opus_projection
+tests/test_opus_surround_bitrate
 celt/arm/armopts.s
 celt/dump_modes/dump_modes
 celt/tests/test_unit_cwrs32

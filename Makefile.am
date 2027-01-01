@@ -177,6 +177,7 @@ noinst_PROGRAMS = celt/tests/test_unit_cwrs32 \
                   tests/test_opus_extensions \
                   tests/test_opus_padding \
                   tests/test_opus_projection \
+                  tests/test_opus_surround_bitrate \
                   trivial_example
 
 TESTS = celt/tests/test_unit_cwrs32 \
@@ -194,7 +195,8 @@ TESTS = celt/tests/test_unit_cwrs32 \
         tests/test_opus_encode \
         tests/test_opus_extensions \
         tests/test_opus_padding \
-        tests/test_opus_projection
+        tests/test_opus_projection \
+        tests/test_opus_surround_bitrate
 
 opus_demo_SOURCES = src/opus_demo.c
 if ENABLE_LOSSGEN
@@ -253,6 +255,10 @@ tests_test_opus_projection_LDADD = $(OPUS_OBJ) $(SILK_OBJ) $(LPCNET_OBJ) $(CELT_
 if OPUS_ARM_EXTERNAL_ASM
 tests_test_opus_projection_LDADD += libarmasm.la
 endif
+
+tests_test_opus_surround_bitrate_SOURCES = tests/test_opus_surround_bitrate.c tests/test_opus_common.h
+tests_test_opus_surround_bitrate_CPPFLAGS = $(AM_CPPFLAGS) -DTEST_DATA_DIR='"$(abs_top_srcdir)/tests/data"'
+tests_test_opus_surround_bitrate_LDADD = libopus.la $(LIBM)
 
 silk_tests_test_unit_LPC_inv_pred_gain_SOURCES = silk/tests/test_unit_LPC_inv_pred_gain.c
 silk_tests_test_unit_LPC_inv_pred_gain_LDADD = $(SILK_OBJ) $(LPCNET_OBJ) $(CELT_OBJ) $(LIBM)
@@ -392,6 +398,7 @@ EXTRA_DIST = opus.pc.in \
              doc/meson.build \
              tests/run_vectors.sh \
              tests/dred_vectors.sh \
+             tests/data/surround_auto_bitrate.wav \
              celt/mini_kfft.c \
              celt/arm/meson.build \
              celt/arm/arm2gnu.pl \

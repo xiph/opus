@@ -940,6 +940,10 @@ int opus_multistream_encode_native
       {
          opus_int32 equiv_rate;
          equiv_rate = st->bitrate_bps;
+         /* These are negative constants rather than actual rates, so use what
+            we really allocated. */
+         if (equiv_rate == OPUS_AUTO || equiv_rate == OPUS_BITRATE_MAX)
+            equiv_rate = rate_sum;
          if (frame_size*50 < Fs)
             equiv_rate -= 60*(Fs/frame_size - 50)*st->layout.nb_channels;
          if (equiv_rate > 10000*st->layout.nb_channels)
