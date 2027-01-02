@@ -57,13 +57,15 @@ static OPUS_INLINE float sigmoid_approx(float x)
    return .5f + .5f*tansig_approx(.5f*x);
 }
 
-static void gemm_accum(float *out, const opus_int8 *weights, int rows, int cols, int col_stride, const float *x)
+static void gemm_accum(float * OPUS_RESTRICT out, const opus_int8 * OPUS_RESTRICT weights, int rows, int cols, int col_stride, const float * OPUS_RESTRICT x)
 {
    int i, j;
-   for (i=0;i<rows;i++)
+   for (j=0;j<cols;j++)
    {
-      for (j=0;j<cols;j++)
-         out[i] += weights[j*col_stride + i]*x[j];
+      float xj = x[j];
+      const opus_int8 *w = &weights[j*col_stride];
+      for (i=0;i<rows;i++)
+         out[i] += w[i]*xj;
    }
 }
 
@@ -95,37 +97,30 @@ void analysis_compute_gru(const AnalysisGRULayer *gru, float *state, const float
    int N, M;
    int stride;
    float tmp[MAX_NEURONS];
-   float z[MAX_NEURONS];
-   float r[MAX_NEURONS];
-   float h[MAX_NEURONS];
+   float zrh[3*MAX_NEURONS];
+   float *z;
+   float *r;
+   float *h;
    M = gru->nb_inputs;
    N = gru->nb_neurons;
    stride = 3*N;
-   /* Compute update gate. */
-   for (i=0;i<N;i++)
-      z[i] = gru->bias[i];
-   gemm_accum(z, gru->input_weights, N, M, stride, input);
-   gemm_accum(z, gru->recurrent_weights, N, N, stride, state);
+   z = zrh;
+   r = &zrh[N];
+   h = &zrh[2*N];
+   /* Initialize all three gates from bias and accumulate shared input weights. */
+   for (i=0;i<stride;i++)
+      zrh[i] = gru->bias[i];
+   gemm_accum(zrh, gru->input_weights, stride, M, stride, input);
+   /* Accumulate update and reset gates from recurrent state. */
+   gemm_accum(zrh, gru->recurrent_weights, 2*N, N, stride, state);
    for (i=0;i<N;i++)
       z[i] = sigmoid_approx(WEIGHTS_SCALE*z[i]);
-
-   /* Compute reset gate. */
-   for (i=0;i<N;i++)
-      r[i] = gru->bias[N + i];
-   gemm_accum(r, &gru->input_weights[N], N, M, stride, input);
-   gemm_accum(r, &gru->recurrent_weights[N], N, N, stride, state);
    for (i=0;i<N;i++)
       r[i] = sigmoid_approx(WEIGHTS_SCALE*r[i]);
-
    /* Compute output. */
    for (i=0;i<N;i++)
-      h[i] = gru->bias[2*N + i];
-   for (i=0;i<N;i++)
       tmp[i] = state[i] * r[i];
-   gemm_accum(h, &gru->input_weights[2*N], N, M, stride, input);
    gemm_accum(h, &gru->recurrent_weights[2*N], N, N, stride, tmp);
    for (i=0;i<N;i++)
-      h[i] = z[i]*state[i] + (1-z[i])*tansig_approx(WEIGHTS_SCALE*h[i]);
-   for (i=0;i<N;i++)
-      state[i] = h[i];
+      state[i] = z[i]*state[i] + (1-z[i])*tansig_approx(WEIGHTS_SCALE*h[i]);
 }
