@@ -681,6 +681,68 @@ int run_test1(int no_fuzz)
    return 0;
 }
 
+#if !defined(DISABLE_FLOAT_API) && !defined(FUZZING)
+static void test_analysis_mlp_classification(void)
+{
+   int err;
+   OpusEncoder *enc;
+   opus_int16 pcm[960];
+   unsigned char pkt[MAX_PACKET];
+   int f, i;
+   int celt_music = 0;
+   int silk_speech = 0;
+   double ph1 = 0.0, ph2 = 0.0, ph3 = 0.0, p0 = 0.0;
+   opus_uint32 rng = 0x51a7c3d1u;
+
+   enc = opus_encoder_create(48000, 1, OPUS_APPLICATION_AUDIO, &err);
+   if (enc == NULL || err != OPUS_OK) test_failed();
+   if (opus_encoder_ctl(enc, OPUS_SET_BITRATE(24000)) != OPUS_OK) test_failed();
+   if (opus_encoder_ctl(enc, OPUS_SET_COMPLEXITY(10)) != OPUS_OK) test_failed();
+
+   /* Steady tonal triad should be classified as music (CELT mode). */
+   for (f = 0; f < 80; f++) {
+      int n;
+      for (i = 0; i < 960; i++) {
+         ph1 += 2.0 * PI * 440.0 / 48000.0;
+         ph2 += 2.0 * PI * 554.37 / 48000.0;
+         ph3 += 2.0 * PI * 659.25 / 48000.0;
+         pcm[i] = (opus_int16)(9000.0 * sin(ph1) + 7000.0 * sin(ph2) + 6000.0 * sin(ph3));
+      }
+      n = opus_encode(enc, pcm, 960, pkt, MAX_PACKET);
+      if (n <= 0) test_failed();
+      if ((pkt[0] >> 3) >= 16) celt_music++;
+   }
+
+   if (opus_encoder_ctl(enc, OPUS_RESET_STATE) != OPUS_OK) test_failed();
+   if (opus_encoder_ctl(enc, OPUS_SET_BITRATE(24000)) != OPUS_OK) test_failed();
+   if (opus_encoder_ctl(enc, OPUS_SET_COMPLEXITY(10)) != OPUS_OK) test_failed();
+
+   /* Modulated noisy speech-like bursts should use SILK/Hybrid mode. */
+   for (f = 0; f < 80; f++) {
+      int n;
+      int active = (f % 10) < 7;
+      for (i = 0; i < 960; i++) {
+         double noise, s;
+         rng = rng * 1664525u + 1013904223u;
+         noise = ((double)(rng >> 8) / 8388608.0) - 1.0;
+         p0 += 2.0 * PI * (120.0 + 40.0 * sin((double)(f * 960 + i) / 6000.0)) / 48000.0;
+         s = active ? (0.3 * sin(p0) + 0.35 * noise) : (0.002 * noise);
+         pcm[i] = (opus_int16)(s * 16000.0);
+      }
+      n = opus_encode(enc, pcm, 960, pkt, MAX_PACKET);
+      if (n <= 0) test_failed();
+      if ((pkt[0] >> 3) < 16) silk_speech++;
+   }
+
+   opus_encoder_destroy(enc);
+   if (celt_music < 55 || celt_music > 70 || silk_speech < 32 || silk_speech > 40) {
+      fprintf(stderr, "Analysis MLP classification regression: celt_music=%d/80 silk_speech=%d/80\n",
+              celt_music, silk_speech);
+      test_failed();
+   }
+}
+#endif
+
 void print_usage(char* _argv[])
 {
    fprintf(stderr,"Usage: %s [<seed>] [-fuzz <num_encoders> <num_settings_per_encoder>]\n",_argv[0]);
@@ -736,6 +798,9 @@ int main(int _argc, char **_argv)
    if(env_used)fprintf(stderr,"  Random seed set from the environment (SEED=%s).\n", env_seed);
 
    regression_test();
+#if !defined(DISABLE_FLOAT_API) && !defined(FUZZING)
+   test_analysis_mlp_classification();
+#endif
 
    /*Setting TEST_OPUS_NOFUZZ tells the tool not to send garbage data
      into the decoders. This is helpful because garbage data
